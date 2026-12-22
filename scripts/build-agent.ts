@@ -34,7 +34,7 @@ for (const bundle of Array.isArray(result) ? result : [result]) {
   }
 }
 const {version, license} = JSON.parse(readFileSync('package.json', 'utf8'))
-for (const file of ['scripts/agent.mjs', 'docs/agent-backends.md', 'docs/examples/agent-session.jsonl', 'docs/examples/agent-planet.json', 'docs/examples/agent-gas.json', 'docs/examples/agent-studio.jsonl', 'docs/examples/agent-system.jsonl', 'docs/examples/agent-offline.jsonl', 'LICENSE']) {
+for (const file of ['scripts/agent.mjs', 'docs/agent-backends.md', 'docs/examples/agent-session.jsonl', 'docs/examples/agent-planet.json', 'docs/examples/agent-gas.json', 'docs/examples/agent-clouds.json', 'docs/examples/agent-studio.jsonl', 'docs/examples/agent-system.jsonl', 'docs/examples/agent-offline.jsonl', 'LICENSE']) {
   const path = join(target, file)
   mkdirSync(dirname(path), {recursive: true})
   copyFileSync(file, path)

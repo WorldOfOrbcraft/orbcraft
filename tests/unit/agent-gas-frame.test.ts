@@ -1,4 +1,4 @@
-import {expect, test} from 'bun:test'
+import {expect, spyOn, test} from 'bun:test'
 import {createHash} from 'node:crypto'
 import {mkdtemp, readFile, rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
@@ -117,13 +117,43 @@ for (const [preset, width, height, latitude, textureWidth, textureHeight, refere
   })
 }
 
+test('ringed 1080p turntable reuses geometry and copies exterior spans from a Buffer output', () => {
+  const {params} = resolveGasSettings({preset: 'ringed'})
+  const texture = Uint8Array.of(255, 0, 0, 255, 0, 255, 0, 128)
+  const width = 1920, height = 1080, latitude = 30
+  const render = createGasFrameRenderer(params, texture, 2, width, height, latitude)
+  const out = Buffer.alloc(width * height * 4, 255)
+  const expected = new Uint8Array(out.length)
+  expect(render(15, out)).toBe(out)
+  expect(Buffer.compare(out, gasFrame(params, texture, 2, width, height, 15, latitude, expected))).toBe(0)
+  const project = spyOn(Math, 'atan2')
+  try {
+    out.fill(255)
+    expect(render(-180, out)).toBe(out)
+    expect(project).not.toHaveBeenCalled()
+  } finally {
+    project.mockRestore()
+  }
+  expect(Buffer.compare(out, gasFrame(params, texture, 2, width, height, -180, latitude, expected))).toBe(0)
+  params.gasRingColor = [1, 0, 1]
+  expect(Buffer.compare(render(30, out), gasFrame(params, texture, 2, width, height, 30, latitude, expected))).toBe(0)
+})
+
 test('gas turntable over the lookup budget still renders changing longitudes', () => {
   const texture = Uint8Array.of(255, 0, 0, 255, 0, 255, 0, 128)
-  const width = 2048, height = 513, latitude = 30
+  const width = 1536, height = 1536, latitude = 30
   const render = createGasFrameRenderer(params, texture, 2, width, height, latitude)
-  const first = render(0)
-  const next = render(180)
-  expect(texel(next, width, 940, 256)).not.toEqual(texel(first, width, 940, 256))
+  const out = new Uint8Array(width * height * 4)
+  const first = texel(render(0, out), width, 690, 768)
+  const projected = new Error('frame projected')
+  const project = spyOn(Math, 'atan2').mockImplementation(() => { throw projected })
+  try {
+    expect(() => render(180, out)).toThrow(projected)
+  } finally {
+    project.mockRestore()
+  }
+  const next = render(180, out)
+  expect(texel(next, width, 690, 768)).not.toEqual(first)
   expect(Buffer.compare(next, gasFrame(params, texture, 2, width, height, 180, latitude))).toBe(0)
 })
 

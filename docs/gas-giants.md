@@ -10,9 +10,17 @@
 
 运行 `rtk proxy node artifacts/agent/scripts/agent.mjs eval docs/examples/agent-gas.json --dir ./outputs`，一次生成预览图、等距圆柱纹理、带环的 GLB 和可回放 JSON。无头模式无需 Three.js。默认离线纹理为 2048×1024，实时模式为 512×256，两者共用同一套示意云带算法。GLB 使用单位球，云层外观不代表实测天气。
 
-在同一会话里用 `patch.params` 修改单项参数。切换预设会重置其他参数。只改变相机时可复用纹理，修改 `time` 会重新计算云层。动画围绕固定时刻旋转，PNG 和 APNG 保留透明度，GIF 和视频使用黑底。MP4 与 WebM 依赖 FFmpeg。
+在同一会话里用 `patch.params` 修改单项参数。切换预设会重置其他参数。只改变相机时可复用纹理，修改 `time` 会重新计算云层。默认动画围绕固定时刻旋转，PNG 和 APNG 保留透明度，GIF 和视频使用黑底。MP4 与 WebM 依赖 FFmpeg。
 
-转台导出时，12 帧起可复用相机投影、光照和遮挡计算。缓存仅在本次导出中有效，每像素使用 56 字节，最多 56 MiB。超过预算时按帧重算，不降低分辨率。静止镜头直接重复使用已绘制的帧。用 `rtk bun tools/perf/gas-frame.ts` 比较同一纹理的 24 帧并核对 RGBA。
+转台导出时，12 帧起可复用相机投影、光照和遮挡计算。缓存仅在本次导出中有效，仅为球面区段保存双精度几何数据，外部静态区段保存像素，缓存预算为 56 MiB。超过预算时按帧重算，不降低分辨率。镜头和云层同时静止时直接重复使用已绘制的帧。用 `rtk bun tools/perf/gas-frame.ts` 比较同一纹理的 24 帧并核对 RGBA。
+
+### 动态云层和分镜
+
+运行 `rtk proxy node artifacts/agent/scripts/agent.mjs eval docs/examples/agent-clouds.json --dir ./outputs`，可生成静止相机下的动态云层、四视图、时间分镜和回放配方。
+
+- `surfaceRate` 为每秒播放对应的云层动画秒数，范围 0 到 1000。默认 0 冻结云层，`turns` 单独控制镜头。云层时间为 `time + frame / fps × surfaceRate`，此参数不代表物理风速。
+- `quad` 使用初始时刻，每格向东转 90°。`storyboard` 在首帧到末帧之间等间隔取四个最邻近帧。两者均按从左到右、从上到下排列，预览最长边 512 像素，导出最长边 4096 像素。
+- 用 `inspect` 的 `timeline` 读取样本时间和经度。纹理及 GLB 对应初始时刻。探针默认取首帧，也可以指定帧号，例如 `{"op":"inspect","at":[45,-12],"frame":6}`。连续探查同一帧会复用该时刻的纹理。动态动画每帧重新烘焙，耗时随纹理分辨率增加。
 
 ## 相关入口
 

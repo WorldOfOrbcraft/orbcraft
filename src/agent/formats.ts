@@ -19,7 +19,7 @@ export const mediaLimits = {
 } as const
 
 export const gasFiles = /* @__PURE__ */ Object.freeze({
-  png:'gas.png', texture:'surface.png', glb:'gas.glb', json:'gas.json',
+  png:'gas.png', quad:'gas-quad.png', storyboard:'gas-storyboard.png', texture:'surface.png', glb:'gas.glb', json:'gas.json',
   gif:'gas.gif', apng:'gas.apng', mp4:'gas.mp4', webm:'gas.webm',
 })
 export const systemFiles = /* @__PURE__ */ Object.freeze({
@@ -53,3 +53,5 @@ export function mediaCatalog() {
     })),
   ]))
 }
+
+export const shotFrames=(count:number)=>[0,1,2,3].map(i=>Math.round(i*(count-1)/3))

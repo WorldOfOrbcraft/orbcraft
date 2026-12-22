@@ -13,7 +13,20 @@ const toByte = (value: number) => encode[Math.round(unit(value) * 4095)]!
 
 const geometryStride = 7
 const maxGeometryBytes = 56 * 1024 * 1024
-interface GeometryCache { values?: Float64Array }
+// Reserve space for each row record and its typed-array views and buffers.
+const rowOverheadBytes = 512
+const emptyGeometry = new Float64Array(0)
+interface CachedRow {
+  surfaceStart: number
+  geometry: Float64Array
+  leftStart: number
+  left?: Uint8Array
+  right?: Uint8Array
+}
+interface GeometryCache {
+  key?: number[]
+  rows?: CachedRow[]
+}
 
 /** Keep one view's geometry for the duration of a turntable export. */
 export function createGasFrameRenderer(
@@ -76,32 +89,45 @@ function renderGasFrame(
     throw new RangeError('Gas output must be an independent RGBA buffer of the requested size')
   }
   const pixels = out ? out.fill(0) : new Uint8Array(length)
-  const cached = cache?.values
-  const entries = width * height * geometryStride
-  // Float32 changes output bytes at texel seams and rounding boundaries.
-  const lookup = cached ?? (cache && entries * Float64Array.BYTES_PER_ELEMENT <= maxGeometryBytes
-    ? new Float64Array(entries) : undefined)
-  // Use the same shading loop for a projected row and a row from the lookup.
-  const geometry = lookup ?? new Float64Array(width * geometryStride)
+  const key = cache && [ringInner, ringOuter, ringOpacity, atmosphere, haze, limb, airR, airG, airB, ringR, ringG, ringB]
+  const sameView = key?.every((value, index) => Object.is(value, cache?.key?.[index]))
+  const cached = sameView ? cache?.rows : undefined
+  let rows: CachedRow[] | undefined = key && !sameView ? [] : undefined
+  if (rows && cache) {
+    cache.key = undefined
+    cache.rows = undefined
+  }
+  let retainedBytes = 0
+  const scratch = cached ? emptyGeometry : new Float64Array(width * geometryStride)
   const startY = Math.max(0, Math.ceil(halfHeight - verticalExtent / step - 1))
   const endY = Math.min(height, Math.ceil(halfHeight + verticalExtent / step))
 
   for (let row = startY; row < endY; row++) {
-    const y = (halfHeight - row - 0.5) * step
-    const y2 = y * y
-    const ringRow = ringOpacity > 0 && Math.abs(y) <= ringHeight + step / 2
-    const ringY = ringRow ? y / sinLat : 0
-    // The equator satisfies y * cosLat + z * sinLat = 0 in view space.
-    const ringZ = -ringY * cosLat
-    const haloWidth = Math.sqrt(Math.max(0, haloLimit2 - y2))
-    const extent = ringRow ? Math.max(haloWidth, ringOuter + step / 2) : haloWidth
-    const startX = Math.max(0, Math.ceil(halfWidth - extent / step - 0.5))
-    const endX = Math.min(width, Math.floor(halfWidth + extent / step - 0.5) + 1)
+    const rowPixel = row * width
+    const saved = cached?.[row - startY]
+    const geometry = saved?.geometry ?? scratch
+    let startX: number, endX: number
+    let surfaceStart = 0, surfaceEnd = 0
+    let firstPixel = width, lastPixel = -1
+    if (saved) {
+      startX = saved.surfaceStart
+      endX = startX + geometry.length / geometryStride
+      if (saved.left) pixels.set(saved.left, 4 * (rowPixel + saved.leftStart))
+      if (saved.right) pixels.set(saved.right, 4 * (rowPixel + endX))
+    } else {
+      const y = (halfHeight - row - 0.5) * step
+      const y2 = y * y
+      const ringRow = ringOpacity > 0 && Math.abs(y) <= ringHeight + step / 2
+      const ringY = ringRow ? y / sinLat : 0
+      // The equator satisfies y * cosLat + z * sinLat = 0 in view space.
+      const ringZ = -ringY * cosLat
+      const haloWidth = Math.sqrt(Math.max(0, haloLimit2 - y2))
+      const extent = ringRow ? Math.max(haloWidth, ringOuter + step / 2) : haloWidth
+      startX = Math.max(0, Math.ceil(halfWidth - extent / step - 0.5))
+      endX = Math.min(width, Math.floor(halfWidth + extent / step - 0.5) + 1)
 
-    const rowEntry = lookup ? row * width * geometryStride : 0
-    if (!cached) {
       for (let col = startX; col < endX; col++) {
-        const entry = rowEntry + col * geometryStride
+        const entry = (col - startX) * geometryStride
         let turnOffset = 0, v = 0, light = 0, signedRing = 0, ringLight = 0
         // Negative coverage marks pixels outside the corresponding layers.
         let surface = -1, air = -1
@@ -126,6 +152,10 @@ function renderGasFrame(
           }
         }
         if (distance2 < surfaceLimit2) {
+          if (rows) {
+            if (surfaceEnd === 0) surfaceStart = col
+            surfaceEnd = col + 1
+          }
           const distance = Math.sqrt(distance2)
           const scale = 1 / Math.max(1, distance)
           const north = y * scale * cosLat + z * sinLat
@@ -151,7 +181,7 @@ function renderGasFrame(
     }
 
     for (let col = startX; col < endX; col++) {
-      const entry = rowEntry + col * geometryStride
+      const entry = (col - startX) * geometryStride
       const surface = geometry[entry + 2]!
       let alpha = 0
       let r = 0, g = 0, b = 0
@@ -206,13 +236,44 @@ function renderGasFrame(
 
       const opacity = Math.round(255 * alpha)
       if (opacity === 0) continue
-      const offset = 4 * (row * width + col)
+      if (rows) {
+        if (firstPixel === width) firstPixel = col
+        lastPixel = col
+      }
+      const offset = 4 * (rowPixel + col)
       pixels[offset] = toByte(r / alpha)
       pixels[offset + 1] = toByte(g / alpha)
       pixels[offset + 2] = toByte(b / alpha)
       pixels[offset + 3] = opacity
     }
+    if (rows && cache && key) {
+      // Outside the surface span the rings and air do not sample the texture.
+      // Keep their final bytes plus the full-precision inputs to surface shading.
+      if (surfaceEnd === 0) surfaceStart = surfaceEnd = Math.max(0, endX)
+      const leftLength = Math.max(0, Math.min(surfaceStart, lastPixel + 1) - firstPixel)
+      const rightLength = Math.max(0, lastPixel + 1 - surfaceEnd)
+      const surfaceBytes = (surfaceEnd - surfaceStart) * geometryStride * Float64Array.BYTES_PER_ELEMENT
+      retainedBytes += rowOverheadBytes + surfaceBytes + 4 * (leftLength + rightLength)
+      if (retainedBytes <= maxGeometryBytes) {
+        rows.push({
+          surfaceStart,
+          geometry: surfaceBytes
+            ? geometry.slice((surfaceStart - startX) * geometryStride, (surfaceEnd - startX) * geometryStride)
+            : emptyGeometry,
+          leftStart: firstPixel,
+          // Buffer.slice() aliases a caller-owned output. Copy both spans.
+          left: leftLength ? new Uint8Array(pixels.subarray(4 * (rowPixel + firstPixel), 4 * (rowPixel + firstPixel + leftLength))) : undefined,
+          right: rightLength ? new Uint8Array(pixels.subarray(4 * (rowPixel + surfaceEnd), 4 * (rowPixel + lastPixel + 1))) : undefined,
+        })
+      } else {
+        rows = undefined
+        cache.key = key
+      }
+    }
   }
-  if (cache && lookup) cache.values = lookup
+  if (cache && key && rows) {
+    cache.key = key
+    cache.rows = rows
+  }
   return pixels
 }

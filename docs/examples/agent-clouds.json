@@ -1,0 +1,17 @@
+{
+  "op": "eval",
+  "kind": "gas",
+  "scene": {
+    "preset": "ringed",
+    "params": {"seed": 42},
+    "width": 512,
+    "height": 384,
+    "textureWidth": 1024,
+    "turns": 0,
+    "surfaceRate": 8,
+    "duration": 2,
+    "fps": 12
+  },
+  "name": "clouds-42",
+  "out": ["quad", "storyboard", "apng", "json"]
+}

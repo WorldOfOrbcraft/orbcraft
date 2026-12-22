@@ -11,12 +11,16 @@ const passes = 5
 const {params, time} = resolveGasSettings({preset: 'ringed', params: {seed: 42}})
 
 console.log({cpu: cpus()[0]?.model, runtime: process.versions.bun, platform: process.platform, passes})
-for (const [profile, size, textureWidth] of [['realtime', 512, 512], ['offline', 1024, 2048]] as const) {
+for (const [profile, width, height, textureWidth] of [
+  ['realtime', 512, 512, 512],
+  ['offline', 1024, 1024, 2048],
+  ['1080p', 1920, 1080, 2048],
+] as const) {
   // Both paths use the same baked texture and reuse a single RGBA output buffer.
   const texture = renderGasSurface(params, time, textureWidth, textureWidth / 2)
-  const reference = (lon: number, out: Uint8Array) => gasFrame(params, texture, textureWidth, size, size, lon, lat, out)
-  const turntable = () => createGasFrameRenderer(params, texture, textureWidth, size, size, lat)
-  const expected = new Uint8Array(size * size * 4)
+  const reference = (lon: number, out: Uint8Array) => gasFrame(params, texture, textureWidth, width, height, lon, lat, out)
+  const turntable = () => createGasFrameRenderer(params, texture, textureWidth, width, height, lat)
+  const expected = new Uint8Array(width * height * 4)
   const actual = new Uint8Array(expected.length)
   function verify() {
     const render = turntable()
@@ -51,7 +55,7 @@ for (const [profile, size, textureWidth] of [['realtime', 512, 512], ['offline',
   }
   const uncached = summarize(samples[0]), cached = summarize(samples[1])
   console.log({
-    profile, width: size, height: size, textureWidth, frames: longitudes.length, rgbaEqual: true,
+    profile, width, height, textureWidth, frames: longitudes.length, rgbaEqual: true,
     uncachedMs: uncached, cachedMs: cached, totalSpeedup: uncached.total / cached.total,
   })
 }

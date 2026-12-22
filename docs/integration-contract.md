@@ -27,6 +27,10 @@
 
 运行 `rtk bun run deps:activity` 联网核查直接依赖（含可选依赖、peer、开发工具、原生 crate 和太阳系清单的 Go 模块）。最新发布超过 365 天或 npm 最新版标记弃用记为 `review`；近 730 天少于两次稳定发布、历史不可用或查询失败记为 `unknown`。两者均返回非零退出码，均不等于项目已停止维护。Go 代理按版本号抽查最新版和最多三个其他稳定版，近期发布数仅代表样本。此筛查按仓库现有清单格式读取，不覆盖传递依赖，也无法保证未来维护。
 
+可选运行 `rtk proxy node scripts/check-dependency-activity.mjs --upstream`，对 npm 的 `review` 和 `unknown` 项另外查询 GitHub 默认分支近 730 天的提交。先按 npm 仓库元数据中的目录核对 `package.json` 包名；无目录时核对根包，根包声明 workspaces 则视为范围不明。结果单独记为 `maintenance`：`recent-commit`、`no-recent-commits` 或查询失败的 `unknown`，包含仓库、目录及证据时间；限流、目录不匹配等不能当作维护证据。提交只说明对应路径有活动，不证明发布、质量或未来维护；原发布分类和非零退出规则不变。
+
+若匿名 GitHub 请求受限，可显式选择 `rtk proxy node scripts/check-dependency-activity.mjs --upstream-gh`，通过本机已登录的 GitHub CLI 查询相同公开路径。默认模式不调用该工具。
+
 宿主按入口选择依赖。开发与独立宿主测试使用 npm 的 `latest` 标签。可选 peer 用 `*`，允许宿主自行升级。每次升级后仍需在目标宿主检查资源、交互和卸载。
 
 | 入口或用途 | 宿主依赖 |

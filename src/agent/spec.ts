@@ -37,7 +37,7 @@ export const agentTools = [
       kind: {enum: ['planet', 'map', 'hex', 'system', 'gas'], description: 'New scene only. Default planet.'},
       preset: {enum: presetNames},
       scene: {type: 'object'}, patch: {type: 'object', description: 'Arrays replace. Null restores a default.'},
-      preview: {enum: ['single', 'quad', 'storyboard'], description: 'Return an image. Quad is planet only. Storyboard supports planet and system.'}, base, ...output,
+      preview: {enum: ['single', 'quad', 'storyboard'], description: 'Return an image. Quad supports planet and gas. Storyboard supports planet, gas and system.'}, base, ...output,
     }),
   },
   {
@@ -61,7 +61,7 @@ export const agentTools = [
     },['massKg']),orbit:{type:'object',additionalProperties:false,required:['phase','eccentricity'],properties:{
         phase:{type:'number',description:'Mean anomaly, radians'},eccentricity:{type:'number',minimum:0,exclusiveMaximum:1},profile:{enum:['offline','realtime']}}},climate:{type:'object',additionalProperties:false,description:'Standalone illustrative climate experiment. Defaults to offline.',properties:{
         scenario:{enum:['earth','titan','airless','cryogenian','huronian','lava','gas','ice','star']},
-        profile:{enum:['offline','realtime']},durationS:{type:'number',exclusiveMinimum:0,maximum:86400},image:{type:'boolean'}}},frame: {type: 'integer', minimum: 0, description: 'Zero-based frame for single preview or timeline.'},
+        profile:{enum:['offline','realtime']},durationS:{type:'number',exclusiveMinimum:0,maximum:86400},image:{type:'boolean'}}},frame: {type: 'integer', minimum: 0, description: 'Zero-based frame for single preview, timeline or gas probe.'},
       codecs: {const:true,description:'Probe actual FFmpeg encoders on a small frame, without a scene.'},
       audio: {const:true,description:'Preview up to 3 seconds of system sonification as stereo WAV.'},
       topic: {enum: topics}, at: {type: 'array', minItems: 2, maxItems: 2, items: {type: 'number'}},
@@ -131,10 +131,10 @@ export function agentSpec(topic = 'spec'): AgentData {
       example: {kind:'gas',scene:{preset:'ringed',params:{seed:42},longitude:20,latitude:18}},
       presets:['gasGiant','iceGiant','ringed','toxic','nebular'], profile:'offline (default) or realtime',
       fields:{width:'32..4096',height:'32..4096',textureWidth:'even 64..4096, height is half',segments:'8..512',
-        longitude:'east degrees',latitude:'north degrees',time:'surface time in seconds',turns:'-100..100',
+        longitude:'east degrees',latitude:'north degrees',time:'surface time in seconds',turns:'-100..100',surfaceRate:'0..1000 visual seconds per second, default 0',
         fps:'1..60',duration:'seconds, max 60 and 1800 frames',params:'inspect scene for editable defaults, patch merges individual fields. gasStormScale 0..8, gasRingOpacity 0..1, enabled ring radii 1 < inner < outer <= 100'},
-      probe:'longitude, latitude in degrees to baked sRGB', preview:['single'],out:Object.keys(gasFiles),
-      animation:'Turntable of one frozen surface. Change time to evolve cloud patterns. GIF and video use a black background. MP4 needs even dimensions.',
+      probe:'longitude, latitude in degrees to baked sRGB at optional frame (default 0)', preview:['single','quad','storyboard'],out:Object.keys(gasFiles),
+      animation:'Set surfaceRate above zero for evolving illustrative clouds. Quad uses four longitudes at frame zero, storyboard samples the timeline. GIF and video use a black background. MP4 needs even dimensions.',
     }
     case 'system': return {
       kind: 'system', data: 'Illustrative constant velocities or sampled paths, no gravitational integration.',

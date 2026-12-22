@@ -187,8 +187,8 @@ export function createOrbcraftAgent({directory = 'orbcraft-out', fonts}: AgentOp
       fields(args, ['topic', 'at', 'base', 'preview', 'frame'], op)
       const mode = previewMode(args.preview), frame = args.frame
       if (frame !== undefined && (typeof frame !== 'number' || !Number.isSafeInteger(frame) || frame < 0 ||
-          args.at !== undefined || mode !== undefined && mode !== 'single' || args.topic !== undefined && args.topic !== 'timeline'))
-        invalid('Use a zero-based planet, gas or system frame with a single preview or timeline')
+          args.at !== undefined && active?.kind!=='gas' || mode !== undefined && mode !== 'single' || args.topic !== undefined && args.topic !== 'timeline'))
+        invalid('Use a zero-based planet, gas or system frame with a single preview or timeline, or a gas frame with a probe')
       if (mode !== undefined) {
         if (args.topic !== undefined || args.at !== undefined) invalid('Choose a preview, topic or probe')
         const state = current()
@@ -198,7 +198,7 @@ export function createOrbcraftAgent({directory = 'orbcraft-out', fonts}: AgentOp
         previewRev = rev
         return {...describe(state), image, ...(timeline && {timeline})}
       }
-      if (args.topic !== undefined || frame !== undefined) {
+      if (args.topic !== undefined || (frame !== undefined && args.at === undefined)) {
         const topic = args.topic ?? 'timeline'
         if (args.at !== undefined || typeof topic !== 'string') invalid('Choose one topic or one point')
         if (topic === 'model' || topic === 'timeline') {
@@ -213,7 +213,7 @@ export function createOrbcraftAgent({directory = 'orbcraft-out', fonts}: AgentOp
       const state = current()
       if (args.at === undefined) return describe(state)
       if (!Array.isArray(args.at) || args.at.length !== 2 || !args.at.every(Number.isFinite)) invalid('at needs a pair of finite numbers')
-      return {kind: state.kind, probe: structuredClone(state.probe([args.at[0], args.at[1]]))}
+      return {kind: state.kind, probe: structuredClone(state.probe([args.at[0], args.at[1]],frame))}
     }
     if (op === 'tx') {
       fields(args, ['action', 'tag', 'base'], op)

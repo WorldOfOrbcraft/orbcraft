@@ -108,7 +108,7 @@ rtk proxy node artifacts/agent/scripts/agent.mjs run atlas.json --dir ./runs --f
 | `kind` | 内容 | 预览 | `out` |
 | --- | --- | --- | --- |
 | `planet`，默认 | 内置地形、调色板、抬升、降低、压平、转台和关键帧镜头 | `single`、`quad`、`storyboard`，PNG | 见[格式表](#格式与选项) |
-| `gas` | [气态行星配方](examples/agent-gas.json)，经纬度探针读取未打光的纹理 | `single`，PNG | `png`、`texture`、`glb`、`json`、`gif`、`apng`、`mp4`、`webm` |
+| `gas` | [气态行星配方](examples/agent-gas.json)，经纬度探针读取未打光的纹理 | `single`、`quad`、`storyboard`，PNG | `png`、`quad`、`storyboard`、`texture`、`glb`、`json`、`gif`、`apng`、`mp4`、`webm` |
 | `system` | 多天体匀速运动或轨迹回放，探查以米为单位的平面点 | `single`、`storyboard`、音频 | 见下表 |
 | `map` | 内置五种投影的带标记折线图，输入经纬度，探查返回像素和可见性 | `single`，SVG | `svg`、`geojson`、`pdf`、`png` |
 | `hex` | 四种偏移布局，带阻挡和进入代价的可达格及最短路径 | `single`，SVG | `svg`、`json`、`csv` |

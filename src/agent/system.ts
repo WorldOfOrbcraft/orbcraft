@@ -3,7 +3,7 @@ import {AgentFault, fields, record, type AgentData, type PreparedScene} from './
 import type {SystemBody, SystemScene} from './systemTypes'
 import {position} from './systemMotion'
 import {agentProfile} from './profile'
-import {systemFiles} from './formats'
+import {systemFiles, shotFrames} from './formats'
 
 function invalid(message: string): never { throw new AgentFault('invalid_input', message) }
 function color(value: unknown) {
@@ -68,22 +68,13 @@ function trajectory(scene: SystemScene, frames: number) {
 }
 
 async function picture(scene: SystemScene, frames: number[], preview: boolean) {
-  const [{systemPixels},{png}] = await Promise.all([import('./systemRender'), import('../production/png')])
-  const grid = frames.length===1 ? 1 : 2
-  const scale = Math.min(1,(preview ? 512 : 4096)/(grid*Math.max(scene.width,scene.height)))
-  const width = Math.max(1,Math.round(scene.width*scale)), height = Math.max(1,Math.round(scene.height*scale))
-  const pixels = new Uint8ClampedArray(grid*grid*width*height*4)
-  frames.forEach((frame,i)=>{
-    const rgba=systemPixels({...scene,width,height}, frame/scene.fps)
-    const offset=(Math.floor(i/grid)*grid*height+i%grid)*width*4
-    for (let y=0;y<height;y++) pixels.set(rgba.subarray(y*width*4,(y+1)*width*4),offset+y*grid*width*4)
-  })
-  return {width:grid*width,height:grid*height,pixels,bytes:png(grid*width,grid*height,pixels)}
+  const [{systemPixels},{contactSheet}] = await Promise.all([import('./systemRender'), import('./contactSheet')])
+  return contactSheet(scene,frames,preview,(frame,width,height)=>systemPixels({...scene,width,height},frame/scene.fps))
 }
 
 export function prepareSystem(input: AgentData): PreparedScene {
   const scene=normalize(input), frames=Math.round(scene.duration*scene.fps)
-  const storyboard=[0,1,2,3].map(i=>Math.round(i*(frames-1)/3))
+  const storyboard=shotFrames(frames)
   const frameAt=(i:number)=> {
     if (!Number.isInteger(i) || i<0 || i>=frames) invalid('Frame outside 0..'+(frames-1))
     return i

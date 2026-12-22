@@ -18,7 +18,7 @@ export interface PreparedScene {
   readonly scene: AgentData
   readonly summary: AgentData
   readonly files: Readonly<Record<string, string>>
-  probe(at: AgentPoint): AgentData
+  probe(at: AgentPoint, frame?: number): AgentData
   audio?(): Promise<{mimeType:'audio/wav';data:string}>
   timeline?(frame?: number): Promise<AgentData>
   model?(): Promise<AgentData>

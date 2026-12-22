@@ -1,6 +1,18 @@
 // Registry evidence for direct dependencies. No installs, no changes to manifests.
 import {readFile, readdir} from 'node:fs/promises'
-import {assess, goHistory, npmDependencies} from './dependency-activity.mjs'
+import {assess, githubMaintenance, goHistory, npmDependencies} from './dependency-activity.mjs'
+const useGh=process.argv.slice(2).includes('--upstream-gh')
+const upstream = useGh || process.argv.slice(2).includes('--upstream')
+async function ghJson(url) {
+  const {execFile}=await import('node:child_process')
+  const {promisify}=await import('node:util')
+  const target=new URL(url)
+  if (target.origin!=='https://api.github.com'||!target.pathname.startsWith('/repos/')) throw Error('Invalid repository endpoint')
+  const {stdout}=await promisify(execFile)('gh',['api','--hostname','github.com',target.pathname+target.search],
+    {timeout:30000,windowsHide:true})
+  return JSON.parse(stdout)
+}
+if (process.argv.slice(2).some(arg=>arg !== '--upstream' && arg !== '--upstream-gh')) throw Error('usage: node scripts/check-dependency-activity.mjs [--upstream|--upstream-gh]')
 const read = path => readFile(new URL('../'+path,import.meta.url),'utf8')
 const pkg = JSON.parse(await read('package.json'))
 const npm = npmDependencies(pkg)
@@ -27,12 +39,13 @@ const json=async url=>(await request(url)).json()
 const results=[]
 async function inspect(source,name) {
   try {
-    let version,date,dates,deprecated,historyAvailable=true
+    let version,date,dates,deprecated,historyAvailable=true,repository
     if (source==='npm') {
       const meta=await json('https://registry.npmjs.org/'+encodeURIComponent(name))
       version=meta['dist-tags'].latest
       date=meta.time[version]
       deprecated=meta.versions[version]?.deprecated
+      repository=meta.versions[version]?.repository ?? meta.repository
       dates=Object.entries(meta.time).filter(([v])=>v!=='created'&&v!=='modified'&&!v.includes('-')).map(([,d])=>d)
     } else if (source==='cargo') {
       const meta=await json('https://crates.io/api/v1/crates/'+name)
@@ -51,8 +64,13 @@ async function inspect(source,name) {
       dates=[date,...previous.map(r=>r.Time)]
       historyAvailable=previous.length>0
     }
-    results.push({source,name,...assess({version,date,dates,deprecated,historyAvailable}),
-      ...(source==='go' && {sampledVersions:dates.length})})
+    const result={source,name,...assess({version,date,dates,deprecated,historyAvailable}),
+      ...(source==='go' && {sampledVersions:dates.length})}
+    if (upstream && source==='npm' && result.status!=='recent') {
+      try { result.maintenance = await githubMaintenance(name,repository,useGh?ghJson:json) }
+      catch(e) { result.maintenance = {status:'unknown', error:e.message} }
+    }
+    results.push(result)
   } catch(e) {results.push({source,name,status:'unknown',error:e.message})}
 }
 const pending=npm.slice()
