@@ -81,6 +81,7 @@ function renderGasFrame(
   // Float32 changes output bytes at texel seams and rounding boundaries.
   const lookup = cached ?? (cache && entries * Float64Array.BYTES_PER_ELEMENT <= maxGeometryBytes
     ? new Float64Array(entries) : undefined)
+  // Use the same shading loop for a projected row and a row from the lookup.
   const geometry = lookup ?? new Float64Array(width * geometryStride)
   const startY = Math.max(0, Math.ceil(halfHeight - verticalExtent / step - 1))
   const endY = Math.min(height, Math.ceil(halfHeight + verticalExtent / step))
@@ -102,6 +103,7 @@ function renderGasFrame(
       for (let col = startX; col < endX; col++) {
         const entry = rowEntry + col * geometryStride
         let turnOffset = 0, v = 0, light = 0, signedRing = 0, ringLight = 0
+        // Negative coverage marks pixels outside the corresponding layers.
         let surface = -1, air = -1
         const x = (col + 0.5 - halfWidth) * step
         const distance2 = x * x + y2
@@ -118,6 +120,7 @@ function renderGasFrame(
             const band = (radius - ringInner) / ringWidth
             const density = 0.66 + 0.17 * Math.cos(31 * band) + 0.10 * Math.cos(83 * band)
             const rings = coverage * unit(ringOpacity * density)
+            // The sign records which side of the surface to composite.
             signedRing = ringZ >= z ? rings : -rings
             ringLight = unit(0.69 - 0.16 * x / ringOuter + 0.10 * ringZ / ringOuter)
           }

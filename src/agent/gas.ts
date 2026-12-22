@@ -76,7 +76,7 @@ export function prepareGas(input: AgentData, previous?: PreparedScene): Prepared
       // Each encoder consumes the previous frame before requesting another.
       let buffer:Uint8Array|undefined
       let renderTurntable:ReturnType<typeof createGasFrameRenderer>|undefined
-      // Give the lookup enough frames to amortize allocation and population.
+      // Avoid lookup allocation and population for short clips.
       const reuseGeometry=turns!==0 && frames>=12
       function video(t:number):Uint8Array {
         if (buffer && turns===0) return buffer

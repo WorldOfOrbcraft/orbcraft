@@ -12,6 +12,8 @@
 
 在同一会话里用 `patch.params` 修改单项参数。切换预设会重置其他参数。只改变相机时可复用纹理，修改 `time` 会重新计算云层。动画围绕固定时刻旋转，PNG 和 APNG 保留透明度，GIF 和视频使用黑底。MP4 与 WebM 依赖 FFmpeg。
 
+转台导出时，12 帧起可复用相机投影、光照和遮挡计算。缓存仅在本次导出中有效，每像素使用 56 字节，最多 56 MiB。超过预算时按帧重算，不降低分辨率。静止镜头直接重复使用已绘制的帧。用 `rtk bun tools/perf/gas-frame.ts` 比较同一纹理的 24 帧并核对 RGBA。
+
 ## 相关入口
 
 [`./procedural`](guides/world.md#procedural) · [`./integrations/procedural`](guides/scene.md#integrations-procedural)
