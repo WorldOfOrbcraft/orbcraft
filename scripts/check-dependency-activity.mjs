@@ -1,8 +1,9 @@
 // Registry evidence for direct dependencies. No installs, no changes to manifests.
 import {readFile, readdir} from 'node:fs/promises'
+import {assess, goHistory, npmDependencies} from './dependency-activity.mjs'
 const read = path => readFile(new URL('../'+path,import.meta.url),'utf8')
 const pkg = JSON.parse(await read('package.json'))
-const npm = Object.keys({...pkg.dependencies,...pkg.devDependencies,...pkg.peerDependencies})
+const npm = npmDependencies(pkg)
 const crates = new Set()
 for (const dir of await readdir(new URL('../native/',import.meta.url))) {
   const toml = await read('native/'+dir+'/Cargo.toml').catch(e=>{
@@ -17,33 +18,41 @@ for (const dir of await readdir(new URL('../native/',import.meta.url))) {
   }
 }
 const go = [...(await read('scripts/solar-inventory/go.mod')).matchAll(/^\s*(?:require\s+)?(\S+\/\S+)\s+v\d/gm)].map(m=>m[1])
-async function json(url) {
+async function request(url) {
   const res=await fetch(url,{signal:AbortSignal.timeout(30000),headers:{'User-Agent':'Orbcraft dependency activity audit'}})
   if (!res.ok) throw Error('HTTP '+res.status)
-  return res.json()
+  return res
 }
+const json=async url=>(await request(url)).json()
 const results=[]
 async function inspect(source,name) {
   try {
-    let version,date
+    let version,date,dates,deprecated,historyAvailable=true
     if (source==='npm') {
       const meta=await json('https://registry.npmjs.org/'+encodeURIComponent(name))
       version=meta['dist-tags'].latest
       date=meta.time[version]
-      if (meta.versions[version].deprecated) throw Error('deprecated latest')
+      deprecated=meta.versions[version]?.deprecated
+      dates=Object.entries(meta.time).filter(([v])=>v!=='created'&&v!=='modified'&&!v.includes('-')).map(([,d])=>d)
     } else if (source==='cargo') {
       const meta=await json('https://crates.io/api/v1/crates/'+name)
       const release=meta.versions.find(v=>!v.yanked&&!v.num.includes('-'))
       version=release.num
       date=release.created_at
+      dates=meta.versions.filter(v=>!v.yanked&&!v.num.includes('-')).map(v=>v.created_at)
     } else {
       const meta=await json('https://proxy.golang.org/'+name+'/@latest')
       version=meta.Version
       date=meta.Time
+      const prefix='https://proxy.golang.org/'+name+'/@v/'
+      const list=await (await request(prefix+'list')).text()
+      const sample=goHistory(list,version)
+      const previous=await Promise.all(sample.map(v=>json(prefix+v+'.info')))
+      dates=[date,...previous.map(r=>r.Time)]
+      historyAvailable=previous.length>0
     }
-    const days=Math.floor((Date.now()-Date.parse(date))/86400000)
-    if (!Number.isFinite(days)||days<0) throw Error('invalid release date')
-    results.push({source,name,version,date,days,status:days>365?'review':'recent'})
+    results.push({source,name,...assess({version,date,dates,deprecated,historyAvailable}),
+      ...(source==='go' && {sampledVersions:dates.length})})
   } catch(e) {results.push({source,name,status:'unknown',error:e.message})}
 }
 const pending=npm.slice()

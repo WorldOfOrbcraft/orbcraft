@@ -11,10 +11,31 @@ const encode = Uint8Array.from({length: 4096}, (_, index) => {
 const unit = (value: number) => Math.max(0, Math.min(value, 1))
 const toByte = (value: number) => encode[Math.round(unit(value) * 4095)]!
 
+const geometryStride = 7
+const maxGeometryBytes = 56 * 1024 * 1024
+interface GeometryCache { values?: Float64Array }
+
+/** Keep one view's geometry for the duration of a turntable export. */
+export function createGasFrameRenderer(
+  params: GasSurfaceParameters, texture: Uint8Array, textureWidth: number,
+  width: number, height: number, latitude: number,
+): (longitude: number, out?: Uint8Array) => Uint8Array {
+  const cache: GeometryCache = {}
+  return (longitude, out) => renderGasFrame(params, texture, textureWidth, width, height, longitude, latitude, out, cache)
+}
+
 /** Orthographic body-fixed preview with north up and transparent space. */
 export function gasFrame(
   params: GasSurfaceParameters, texture: Uint8Array, textureWidth: number,
   width: number, height: number, longitude: number, latitude: number, out?: Uint8Array,
+): Uint8Array {
+  return renderGasFrame(params, texture, textureWidth, width, height, longitude, latitude, out)
+}
+
+function renderGasFrame(
+  params: GasSurfaceParameters, texture: Uint8Array, textureWidth: number,
+  width: number, height: number, longitude: number, latitude: number,
+  out?: Uint8Array, cache?: GeometryCache,
 ): Uint8Array {
   const textureHeight = texture.length / (4 * textureWidth)
   const length = width * height * 4
@@ -55,6 +76,12 @@ export function gasFrame(
     throw new RangeError('Gas output must be an independent RGBA buffer of the requested size')
   }
   const pixels = out ? out.fill(0) : new Uint8Array(length)
+  const cached = cache?.values
+  const entries = width * height * geometryStride
+  // Float32 changes output bytes at texel seams and rounding boundaries.
+  const lookup = cached ?? (cache && entries * Float64Array.BYTES_PER_ELEMENT <= maxGeometryBytes
+    ? new Float64Array(entries) : undefined)
+  const geometry = lookup ?? new Float64Array(width * geometryStride)
   const startY = Math.max(0, Math.ceil(halfHeight - verticalExtent / step - 1))
   const endY = Math.min(height, Math.ceil(halfHeight + verticalExtent / step))
 
@@ -70,39 +97,66 @@ export function gasFrame(
     const startX = Math.max(0, Math.ceil(halfWidth - extent / step - 0.5))
     const endX = Math.min(width, Math.floor(halfWidth + extent / step - 0.5) + 1)
 
-    for (let col = startX; col < endX; col++) {
-      const x = (col + 0.5 - halfWidth) * step
-      const distance2 = x * x + y2
-      const z = Math.sqrt(Math.max(0, 1 - distance2))
-      const frontRing = ringZ >= z
-      let rings = 0
-      let ringLight = 0
-      if (ringRow) {
-        const radius = Math.sqrt(x * x + ringY * ringY)
-        // Convert one screen pixel to radial ring-plane distance at the edge.
-        const feather = step * Math.sqrt(x * x + (ringY / sinLat) ** 2) / Math.max(radius, ringInner)
-        const edge = Math.min(radius - ringInner, ringOuter - radius)
-        const pixelSpan = Math.max(step, feather)
-        const ringWidth = ringOuter - ringInner
-        const coverage = unit(0.5 + edge / pixelSpan) * unit(2 * ringWidth / pixelSpan)
-        if (coverage > 0) {
-          const band = (radius - ringInner) / ringWidth
-          const density = 0.66 + 0.17 * Math.cos(31 * band) + 0.10 * Math.cos(83 * band)
-          rings = coverage * unit(ringOpacity * density)
-          ringLight = unit(0.69 - 0.16 * x / ringOuter + 0.10 * ringZ / ringOuter)
+    const rowEntry = lookup ? row * width * geometryStride : 0
+    if (!cached) {
+      for (let col = startX; col < endX; col++) {
+        const entry = rowEntry + col * geometryStride
+        let turnOffset = 0, v = 0, light = 0, signedRing = 0, ringLight = 0
+        let surface = -1, air = -1
+        const x = (col + 0.5 - halfWidth) * step
+        const distance2 = x * x + y2
+        const z = Math.sqrt(Math.max(0, 1 - distance2))
+        if (ringRow) {
+          const radius = Math.sqrt(x * x + ringY * ringY)
+          // Convert one screen pixel to radial ring-plane distance at the edge.
+          const feather = step * Math.sqrt(x * x + (ringY / sinLat) ** 2) / Math.max(radius, ringInner)
+          const edge = Math.min(radius - ringInner, ringOuter - radius)
+          const pixelSpan = Math.max(step, feather)
+          const ringWidth = ringOuter - ringInner
+          const coverage = unit(0.5 + edge / pixelSpan) * unit(2 * ringWidth / pixelSpan)
+          if (coverage > 0) {
+            const band = (radius - ringInner) / ringWidth
+            const density = 0.66 + 0.17 * Math.cos(31 * band) + 0.10 * Math.cos(83 * band)
+            const rings = coverage * unit(ringOpacity * density)
+            signedRing = ringZ >= z ? rings : -rings
+            ringLight = unit(0.69 - 0.16 * x / ringOuter + 0.10 * ringZ / ringOuter)
+          }
         }
+        if (distance2 < surfaceLimit2) {
+          const distance = Math.sqrt(distance2)
+          const scale = 1 / Math.max(1, distance)
+          const north = y * scale * cosLat + z * sinLat
+          const forward = z * cosLat - y * scale * sinLat
+          turnOffset = Math.atan2(x * scale, forward) / (2 * Math.PI)
+          v = Math.max(0, Math.min(textureHeight - 1, (0.5 - Math.asin(Math.max(-1, Math.min(north, 1))) / Math.PI) * textureHeight - 0.5))
+          surface = unit(0.5 + (1 - distance) / step) / 255
+          light = (0.16 + 0.84 * unit(-0.52 * x + 0.36 * y + 0.77 * z)) * (1 - 0.8 * limb * (1 - z))
+        }
+        if (atmosphere > 0 && distance2 < haloLimit2) {
+          const rim = distance2 <= 1 ? (1 - z) ** 3
+            : unit((haloRadius - Math.sqrt(distance2) + step / 2) / (atmosphereDepth + step / 2)) ** 2
+          air = unit(atmosphere * (0.25 + 0.35 * haze) * rim * unit(0.65 - 0.27 * x + 0.18 * y))
+        }
+        geometry[entry] = turnOffset
+        geometry[entry + 1] = v
+        geometry[entry + 2] = surface
+        geometry[entry + 3] = light
+        geometry[entry + 4] = signedRing
+        geometry[entry + 5] = ringLight
+        geometry[entry + 6] = air
       }
+    }
 
+    for (let col = startX; col < endX; col++) {
+      const entry = rowEntry + col * geometryStride
+      const surface = geometry[entry + 2]!
       let alpha = 0
       let r = 0, g = 0, b = 0
-      if (distance2 < surfaceLimit2) {
-        const distance = Math.sqrt(distance2)
-        const scale = 1 / Math.max(1, distance)
-        const north = y * scale * cosLat + z * sinLat
-        const forward = z * cosLat - y * scale * sinLat
-        const turn = lon + Math.atan2(x * scale, forward) / (2 * Math.PI) + 0.5
+      if (surface !== -1) {
+        const turnOffset = geometry[entry]!
+        const v = geometry[entry + 1]!
+        const turn = lon + turnOffset + 0.5
         const u = (turn - Math.floor(turn)) * textureWidth - 0.5
-        const v = Math.max(0, Math.min(textureHeight - 1, (0.5 - Math.asin(Math.max(-1, Math.min(north, 1))) / Math.PI) * textureHeight - 0.5))
         const left = Math.floor(u)
         const top = Math.floor(v)
         const fx = u - left, fy = v - top
@@ -112,35 +166,35 @@ export function gasFrame(
         const bottomRow = Math.min(top + 1, textureHeight - 1) * textureWidth
         const tl = 4 * (topRow + x0), tr = 4 * (topRow + x1)
         const bl = 4 * (bottomRow + x0), br = 4 * (bottomRow + x1)
-        const coverage = unit(0.5 + (1 - distance) / step) / 255
-        const wtl = (1 - fx) * (1 - fy) * texture[tl + 3]! * coverage
-        const wtr = fx * (1 - fy) * texture[tr + 3]! * coverage
-        const wbl = (1 - fx) * fy * texture[bl + 3]! * coverage
-        const wbr = fx * fy * texture[br + 3]! * coverage
+        const wtl = (1 - fx) * (1 - fy) * texture[tl + 3]! * surface
+        const wtr = fx * (1 - fy) * texture[tr + 3]! * surface
+        const wbl = (1 - fx) * fy * texture[bl + 3]! * surface
+        const wbr = fx * fy * texture[br + 3]! * surface
         alpha = wtl + wtr + wbl + wbr
-        const light = (0.16 + 0.84 * unit(-0.52 * x + 0.36 * y + 0.77 * z)) * (1 - 0.8 * limb * (1 - z))
+        const light = geometry[entry + 3]!
         r = (decode[texture[tl]!]! * wtl + decode[texture[tr]!]! * wtr + decode[texture[bl]!]! * wbl + decode[texture[br]!]! * wbr) * light
         g = (decode[texture[tl + 1]!]! * wtl + decode[texture[tr + 1]!]! * wtr + decode[texture[bl + 1]!]! * wbl + decode[texture[br + 1]!]! * wbr) * light
         b = (decode[texture[tl + 2]!]! * wtl + decode[texture[tr + 2]!]! * wtr + decode[texture[bl + 2]!]! * wbl + decode[texture[br + 2]!]! * wbr) * light
       }
 
-      const farRing = frontRing ? 0 : rings * (1 - alpha)
+      const signedRing = geometry[entry + 4]!
+      const ringLight = geometry[entry + 5]!
+      const farRing = signedRing < 0 ? -signedRing * (1 - alpha) : 0
       if (farRing > 0) {
         r += ringR * ringLight * farRing
         g += ringG * ringLight * farRing
         b += ringB * ringLight * farRing
         alpha += farRing
       }
-      if (atmosphere > 0 && distance2 < haloLimit2) {
-        const rim = distance2 <= 1 ? (1 - z) ** 3
-          : unit((haloRadius - Math.sqrt(distance2) + step / 2) / (atmosphereDepth + step / 2)) ** 2
-        const air = unit(atmosphere * (0.25 + 0.35 * haze) * rim * unit(0.65 - 0.27 * x + 0.18 * y))
+      const air = geometry[entry + 6]!
+      if (air !== -1) {
         r = r * (1 - air) + airR * air
         g = g * (1 - air) + airG * air
         b = b * (1 - air) + airB * air
         alpha = alpha * (1 - air) + air
       }
-      if (frontRing && rings > 0) {
+      if (signedRing > 0) {
+        const rings = signedRing
         r = r * (1 - rings) + ringR * ringLight * rings
         g = g * (1 - rings) + ringG * ringLight * rings
         b = b * (1 - rings) + ringB * ringLight * rings
@@ -156,5 +210,6 @@ export function gasFrame(
       pixels[offset + 3] = opacity
     }
   }
+  if (cache && lookup) cache.values = lookup
   return pixels
 }

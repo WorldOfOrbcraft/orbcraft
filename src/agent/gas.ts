@@ -4,7 +4,7 @@ import {renderGasSurface} from '../procedural/gasSurface'
 import {png} from '../production/png'
 import {AgentFault, fields, type AgentData, type PreparedScene} from './contracts'
 import {gasFiles} from './formats'
-import {gasFrame} from './gasFrame'
+import {createGasFrameRenderer, gasFrame} from './gasFrame'
 
 function invalid(message: string): never { throw new AgentFault('invalid_input', message) }
 function encode(width: number, height: number, pixels: Uint8Array) {
@@ -53,16 +53,6 @@ export function prepareGas(input: AgentData, previous?: PreparedScene): Prepared
     if (!Number.isInteger(frame)||frame<0||frame>=frames) invalid('Gas frame outside timeline')
     return frame/fps
   }
-  function animationFrame(t:number, opaque:boolean, out?:Uint8Array) {
-    const bytes=render(t,width,height,out)
-    // GIF and the video encoders have no continuous alpha. Composite onto black.
-    if (opaque) for (let a=3;a<bytes.length;a+=4) {
-      if (bytes[a]===255) continue
-      for (let j=a-3;j<a;j++) bytes[j]=Math.round(bytes[j]*bytes[a]/255)
-      bytes[a]=255
-    }
-    return bytes
-  }
   const summary={profile,preset,width,height,textureWidth,textureHeight,frames,fps,duration,illustrative:true}
   return {
     kind:'gas',scene,summary,files:gasFiles,cache,
@@ -85,9 +75,24 @@ export function prepareGas(input: AgentData, previous?: PreparedScene): Prepared
       const save=(bytes:Uint8Array|string)=>writeFile(path,bytes,{flag:'wx'})
       // Each encoder consumes the previous frame before requesting another.
       let buffer:Uint8Array|undefined
+      let renderTurntable:ReturnType<typeof createGasFrameRenderer>|undefined
+      // Give the lookup enough frames to amortize allocation and population.
+      const reuseGeometry=turns!==0 && frames>=12
       function video(t:number):Uint8Array {
         if (buffer && turns===0) return buffer
-        return buffer=animationFrame(t,format!=='apng',buffer)
+        if (reuseGeometry) {
+          renderTurntable??=createGasFrameRenderer(params,texture(),textureWidth,width,height,latitude)
+          buffer=renderTurntable(angle(t),buffer)
+        } else {
+          buffer=render(t,width,height,buffer)
+        }
+        // GIF and the video encoders have no continuous alpha. Composite onto black.
+        if (format!=='apng') for (let a=3;a<buffer.length;a+=4) {
+          if (buffer[a]===255) continue
+          for (let j=a-3;j<a;j++) buffer[j]=Math.round(buffer[j]*buffer[a]/255)
+          buffer[a]=255
+        }
+        return buffer
       }
       switch (format) {
         case 'json': return save(JSON.stringify({kind:'gas',scene}))
