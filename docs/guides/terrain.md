@@ -64,7 +64,7 @@ Three 球体上的同名选项见[Three 场景](scene.md#three-surface-projectio
 
 ## 高程数据入口的类型边界（next）
 
-`./data` 的声明文件不再引用 `geotiff` 和 `pmtiles`。没有安装这两个对等依赖的宿主，在严格模式下也能用 `./data` 里的 `xyzSource`、`cogSource` 等 API。`./data/geotiff` 与 `./data/pmtiles` 仍使用依赖自带的完整类型，也仍然需要安装它们。
+`./data` 和 `./data/pmtiles` 均提供内置 PMTiles 读取器，不需要安装 `pmtiles`。`./data/geotiff` 的声明保留 `geotiff` 完整类型，使用该入口的类型时仍需安装它。
 
 ```ts
 import {openCog, type CogTiff} from '@dajiaohuang/orbcraft/data'
@@ -74,7 +74,7 @@ const light: CogTiff = await openCog(url)
 const full = await openFullCog(url)
 ```
 
-`light` 是库自带的结构类型 `CogTiff`，覆盖 `getImage`、`getImageCount` 和 `readRasters` 等常用成员。`full` 是 `geotiff` 的 `GeoTIFF`，成员更多。结构类型不含 `readRasters` 的 `pool` 选项，`getGeoKeys()` 的值是 `unknown`，pmtiles 的 header 枚举只给数值。要用这些成员就改从子入口导入，并安装对应依赖。这些边界由类型测试 `tests/unit/data-028-optional.spec.ts` 断言，没有在真实 COG 或 PMTiles 文件上做兼容性对照。详见[数据入口的可选类型](../data-028-optional.md)。
+`light` 是库自带的结构类型 `CogTiff`，覆盖 `getImage`、`getImageCount` 和 `readRasters` 等常用成员。`full` 是 `geotiff` 的 `GeoTIFF`，成员更多。结构类型不含 `readRasters` 的 `pool` 选项，`getGeoKeys()` 的值是 `unknown`。需要完整类型时从 `./data/geotiff` 导入，并安装 `geotiff`。
 
 <a id="sea-connectivity"></a>
 
@@ -486,7 +486,7 @@ console.log(result.label)
 
 <!-- exports:start -->
 
-<details><summary>展开 104 个导出名称</summary>
+<details><summary>展开 105 个导出名称</summary>
 
 **运行时**
 
@@ -510,9 +510,9 @@ console.log(result.label)
 
 `BathymetrySource`、`CellBathymetry`、`CellBathymetryOptions`、`CubeNode`、`CustomRowPlan`、`DetailPixelsOptions`、`ElevationGrid`、`ElevationGridView`、`ElevationPalette`、`ElevationPaletteRequest`
 
-`GridBand`、`GridRegion`、`GridRun`、`HillshadeGridOptions`、`HillshadeStyle`、`PaletteColor`、`PixelInverse`、`PixelInverseMethod`、`ResolvedHillshadeGrid`、`RowRun`
+`GridBand`、`GridRegion`、`GridRun`、`HillshadeGridOptions`、`HillshadePrecision`、`HillshadeStyle`、`PaletteColor`、`PixelInverse`、`PixelInverseMethod`、`ResolvedHillshadeGrid`
 
-`RowState`、`ShadeElevationGridOptions`、`TerrainBackend`、`TerrainFrame`、`TerrainGenerator`、`TerrainRecipe`、`TerrainShadeOptions`、`TerrainStyle`、`Vec3`
+`RowRun`、`RowState`、`ShadeElevationGridOptions`、`TerrainBackend`、`TerrainFrame`、`TerrainGenerator`、`TerrainRecipe`、`TerrainShadeOptions`、`TerrainStyle`、`Vec3`
 
 </details>
 

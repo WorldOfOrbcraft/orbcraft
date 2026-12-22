@@ -1,5 +1,5 @@
-// Public data-barrel types that must resolve without the optional geotiff and pmtiles peers.
-// ./data may only reference this file for them; ./data/geotiff and ./data/pmtiles keep the peers' own types.
+// Public data-barrel types that must resolve without the optional geotiff peer.
+// ./data may only reference this file for them; ./data/geotiff keeps the peer type.
 import type {Bounds, ElevationGrid} from '../core/types'
 import type {HttpRangeReaderOptions} from './cache'
 

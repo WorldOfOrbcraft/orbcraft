@@ -1,5 +1,4 @@
 export * from './PlanetObject'
-export * from './ThreeCanvas'
 export {createAtmosphere} from './atmosphere'
 export {createLocalModel} from './localModel'
 export type {LocalModelRecipe, StellarObjectRecipe} from './recipes'

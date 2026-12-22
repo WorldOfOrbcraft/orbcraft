@@ -35,10 +35,11 @@
 
 | 入口或用途 | 宿主依赖 |
 | --- | --- |
+| three/react | `ThreeCanvas` 已从 `./three` 移到 `./three/react`，需安装 React 与 Three |
 | react 及其子路径 | `react@latest` |
-| three、three/react 的三维部分 | `three@latest`、`@types/three@latest` |
-| data/geotiff | `geotiff@latest` |
-| data/pmtiles | `pmtiles@latest` |
+| three | `three@latest`、`@types/three@latest` |
+| data/geotiff | 内存中的经典无压缩单波段条带可直接解码，其他格式和窗口读取需要 `geotiff@latest` |
+| data/pmtiles | 内置 PMTiles v3，支持无压缩与 gzip，最高 z26 |
 | integrations/maplibre | `maplibre-gl@latest` |
 | integrations/cesium | `cesium@latest` |
 | integrations/openglobus | `@openglobus/og@latest` |
@@ -46,7 +47,7 @@
 | integrations/three-globe、integrations/three-globe-orbcraft | `three@latest`，使用内置 PlanetObject |
 | integrations/procedural、integrations/procedural-native | 浏览器 Canvas 2D，无额外包 |
 | projections 完整目录与依赖扩展公式的单项投影 | `d3-geo-projection@latest`，单独使用 Mollweide 和正弦投影无需安装 |
-| orbcraft-compat | 仅命中历史补丁时需要 `diff@latest` |
+| orbcraft-compat | 内置严格补丁匹配，仅处理已支持的历史补丁 |
 | procedural 浏览器编辑和烘焙 | `three@latest` |
 | Agent 气态行星烘焙 | 内置，MP4 和 WebM 另需 FFmpeg |
 

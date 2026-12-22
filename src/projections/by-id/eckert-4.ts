@@ -1,8 +1,9 @@
 // Eckert IV alone: the entry `@dajiaohuang/orbcraft/projections/eckert-4`.
-import {geoEckert4} from 'd3-geo-projection'
+import {geoProjection} from 'd3-geo'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
 import {registerEntry} from '../../core/projectionRegistry'
 import type {ProjectionFrame} from '../../core/frames'
+import {asin} from '../separable'
 
 // As d3-geo-projection 4.0.0 has it, step for step, so that a map made with it is known by its numbers.
 // 2 + π / 2, 2 / √(π (4 + π)) and 2 √(π / (4 + π)), as JavaScript computes them.
@@ -16,6 +17,11 @@ function eckert4Raw(lambda: number, phi: number): [number, number] {
   }
   return [ECKERT4_X * lambda * (1 + Math.cos(phi)), ECKERT4_Y * Math.sin(phi)]
 }
+eckert4Raw.invert = (x: number, y: number): [number, number] => {
+  const theta = asin(y / ECKERT4_Y)
+  const cosine = Math.cos(theta)
+  return [x / (ECKERT4_X * (1 + cosine)), asin((theta + Math.sin(theta) * (cosine + 2)) / ECKERT4_K)]
+}
 /** The formula by which the view culling knows the map (`ProjectionFrame`); the definition carries it. */
 export const eckert4Frame: ProjectionFrame = {shape: 'pseudocylindrical', raw: eckert4Raw}
 
@@ -26,7 +32,7 @@ const bounds: UnitBounds = [[-2.6530008564, -1.3264997374], [2.6530008564, 1.326
 /** The definition `/projections` holds for 'eckert-4' (the same object). */
 export const definition: ProjectionDefinition = {
   id: 'eckert-4', name: {en: 'Eckert IV', zh: '埃克特 IV'}, family: 'pseudocylindrical', properties: ['equal-area'],
-  create: geoEckert4, camera: 'rotate', centreScale: 1, frame: eckert4Frame, bounds: () => bounds,
+  create: () => geoProjection(eckert4Raw).scale(180.739), camera: 'rotate', centreScale: 1, frame: eckert4Frame, bounds: () => bounds,
 }
 /**
  * Makes 'eckert-4' known to createProjection and the functions that take a ProjectionId; registering twice is harmless.

@@ -7,7 +7,7 @@ const pkg = JSON.parse(readFileSync('package.json', 'utf8'))
 const entries = new Map([['.', 'core/standalone'], ['./projections/raw', 'projections/raws'], ['./gas', 'procedural/gasSettings'], ['./gas/surface', 'procedural/gasSurface'], ['./gas/frame', 'agent/gasFrame'], ['./gas/glb', 'agent/gasGlb']])
 for (const key of Object.keys(pkg.exports)) {
   if (!key.startsWith('./physics/') && ![
-    './physics', './execution-profile', './core/random', './geodesy/gravity', './geodesy/bodies',
+    './physics', './execution-profile', './core/random', './geometry/convex', './geodesy/gravity', './geodesy/bodies',
     './geodesy/earth-lighting', './geodesy/obliquity', './simulation/kepler', './simulation/precise-waves',
     './simulation/orbitalTools', './simulation/orbitalPatterns', './simulation/collisions',
     './simulation/shock-field', './simulation/impact-rock', './simulation/impact-sound',

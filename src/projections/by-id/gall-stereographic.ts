@@ -1,5 +1,6 @@
 // Gall stereographic alone: the entry `@dajiaohuang/orbcraft/projections/gall-stereographic`.
-import {geoCylindricalStereographic} from 'd3-geo-projection'
+import {cylindricalStereographicRaw} from '../cylindricalRaw'
+import {standardParallelProjection} from '../standardParallel'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
 import {registerEntry} from '../../core/projectionRegistry'
 import {RAD} from '../../core/angles'
@@ -13,7 +14,7 @@ const COS45 = Math.cos(Math.PI / 4)
 /** The definition `/projections` holds for 'gall-stereographic' (the same object). */
 export const definition: ProjectionDefinition = {
   id: 'gall-stereographic', name: {en: 'Gall stereographic', zh: '高尔立体圆柱'}, family: 'cylindrical', properties: ['compromise'],
-  create: () => geoCylindricalStereographic().parallel(45), camera: 'longitude', centreScale: latitude => Math.sqrt(COS45 * (1 + COS45) / 2 / Math.cos(latitude * RAD)) / Math.cos(latitude * RAD / 2), bounds: () => bounds,
+  create: () => standardParallelProjection(cylindricalStereographicRaw, 45, 124.75), camera: 'longitude', centreScale: latitude => Math.sqrt(COS45 * (1 + COS45) / 2 / Math.cos(latitude * RAD)) / Math.cos(latitude * RAD / 2), bounds: () => bounds,
 }
 /**
  * Makes 'gall-stereographic' known to createProjection and the functions that take a ProjectionId; registering twice is harmless.

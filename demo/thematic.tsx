@@ -4,7 +4,7 @@ import {choroplethLayer, flowLayer, greatCircleArcLayer, gridFlowField} from '..
 import {type Camera, type MapSelection} from '../src'
 import {viewGeometry} from '../src/overlays/viewGeometry'
 import {PlanetCanvas} from '../src/react'
-import {ThreeCanvas} from '../src/three'
+import {ThreeCanvas} from '../src/three/ThreeCanvas'
 import {type ElevationGridView} from '../src/terrain/grid'
 import {planet} from './planet'
 import './style.css'

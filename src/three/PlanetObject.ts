@@ -5,7 +5,7 @@ export {createPointLights, addPointFlux, addPointIrradiance, POINT_LIGHT_CAPACIT
 export {SHOULDER_TONE_MAPPING, setMaterialToneMapping, shoulderToneMap, shoulderToneMappingGLSL, useShoulderToneMapping, type MaterialToneMapping, type ShoulderToneMapping} from './toneMapping'
 import {setMaterialToneMapping, type MaterialToneMapping} from './toneMapping'
 import * as THREE from 'three'
-import earcut from 'earcut'
+import {triangulate} from '../geometry/polygonMesh'
 import {geoDistance, geoInterpolate} from 'd3-geo'
 import type {Geometry, Position} from '../core/geojson'
 import {RAD} from '../core/angles'
@@ -585,7 +585,7 @@ export class PlanetObject extends PlanetBase {
       const coordinates: number[] = [], holes: number[] = []; let count = 0
       const anchor = rings[0][0][0]
       for (let i = 0; i < rings.length; i++) {if (i) holes.push(count); for (const p of rings[i].slice(0, -1)) {coordinates.push(anchor + THREE.MathUtils.euclideanModulo(p[0] - anchor + 180, 360) - 180, p[1]); count++}}
-      const triangles = earcut(coordinates, holes), vertices: number[] = []
+      const triangles = triangulate(coordinates, holes), vertices: number[] = []
       const append = (a: LonLat, b: LonLat, c: LonLat, level: number) => {
         if (!level) {for (const p of [a, b, c]) vertices.push(...this.surfacePoint(p).toArray()); return}
         const ab = geoInterpolate(a, b)(.5), bc = geoInterpolate(b, c)(.5), ca = geoInterpolate(c, a)(.5)

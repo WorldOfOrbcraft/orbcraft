@@ -130,7 +130,7 @@ import {drawRegions} from '${entryFile('./overlays')}'
 export const first = createProjection('equal-earth', {longitude: 0, latitude: 0, zoom: 0}, {width: 800, height: 400})
 export const draw = drawRegions
 export const maps = {
-  'eckert-4': () => import('${entryFile('eckert-4')}'),
+  'august': () => import('${entryFile('august')}'),
   robinson: () => import('${entryFile('robinson')}'),
   aitoff: () => import('${entryFile('aitoff')}'),
 }
@@ -178,8 +178,8 @@ describe('choosing a map of d3-geo-projection is one request, and the first scre
     const copied: import('../../src/bundler/copy').CopiedChunk[] = []
     const renamed: import('../../src/bundler/rename').RenamedFile[] = []
     const before = await site(bundler, [splitModules()]), after = await site(bundler, [splitModules(), copySharedChunks({onCopy: (list: import('../../src/bundler/copy').CopiedChunk[]) => copied.push(...list), onRename: (list: import('../../src/bundler/rename').RenamedFile[]) => renamed.push(...list)})])
-    expect(before.requests).toEqual({'eckert-4': 2, robinson: 2, aitoff: 2})
-    expect(after.requests).toEqual({'eckert-4': 1, robinson: 1, aitoff: 1})
+    expect(before.requests).toEqual({'august': 2, robinson: 2, aitoff: 2})
+    expect(after.requests).toEqual({'august': 1, robinson: 1, aitoff: 1})
     expect(copied.map(c => [c.into.length, c.dropped])).toEqual([[3, true]])
     // Rollup: the first screen is the same, byte for byte. Vite: only its list of what to preload lost the math chunk.
     // Since 0.15.7 (#65) the changed maps are renamed, and so is every chunk that names them: the first screen is the
@@ -190,7 +190,7 @@ describe('choosing a map of d3-geo-projection is one request, and the first scre
     else expect(after.firstGzip).toBeLessThanOrEqual(before.firstGzip)
     // The maps project and invert as the modules do, unbundled.
     const ran = await site(bundler, [splitModules(), copySharedChunks()], {execute: true})
-    for (const name of ['eckert-4', 'robinson', 'aitoff']) expect([name, ran.results![name]]).toEqual([name, sample((await import(pathToFileURL(entryFile(name)).href)).definition)])
+    for (const name of ['august', 'robinson', 'aitoff']) expect([name, ran.results![name]]).toEqual([name, sample((await import(pathToFileURL(entryFile(name)).href)).definition)])
   }, 180000)
 })
 
@@ -210,7 +210,7 @@ describe('firstScreenGuard: a module that only import() reaches, in a first-scre
       // Grouped by name: the build fails, naming the modules.
       const error = await (await make()).generate({format: 'es', manualChunks: group}).then(() => null, e => e)
       expect(error?.message).toContain('modules that only import() reaches are in first-screen chunks')
-      for (const map of ['eckert-4', 'robinson', 'aitoff']) expect(error.message).toMatch(new RegExp(`map-[\\w-]+\\.js: .*by-id[\\\\/]${map}\\.js`))
+      for (const map of ['august', 'robinson', 'aitoff']) expect(error.message).toMatch(new RegExp(`map-[\\w-]+\\.js: .*by-id[\\\\/]${map}\\.js`))
       // 'warn' reports and lets it finish; `allow` takes modules out.
       const warned: string[] = []
       const bundle = await rollup({input, plugins: [splitModules(), resolver, firstScreenGuard({level: 'warn'})], external, onwarn: w => warned.push(w.message)})
@@ -230,7 +230,7 @@ describe('firstScreenGuard: a module that only import() reaches, in a first-scre
       expect(reports).toEqual([[]])
       const error = await build(config({codeSplitting: {groups: [{name: 'map', test: /[\\/]dist[\\/](core|projections)[\\/]/}]}})).then(() => null, e => e)
       expect(error?.message).toContain('modules that only import() reaches are in first-screen chunks')
-      expect(error.message).toMatch(/by-id[\\/]eckert-4\.js/)
+      expect(error.message).toMatch(/by-id[\\/]august\.js/)
     } finally {rmSync(dir, {recursive: true, force: true})}
   }, 120000)
   test('misplacedModules reads the chunks and the graph it is given', () => {

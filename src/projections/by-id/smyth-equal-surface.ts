@@ -3,7 +3,8 @@
 // arccos √(2/π) = 37°04′17″.
 // The scale at the middle of the map for matchZoom (`centreScale`): the map is equal-area, so the root of the product
 // of its two principal scales is 1 at every latitude.
-import {geoCylindricalEqualArea} from 'd3-geo-projection'
+import {cylindricalEqualAreaRaw} from '../cylindricalRaw'
+import {standardParallelProjection} from '../standardParallel'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
 import {registerEntry} from '../../core/projectionRegistry'
 
@@ -14,7 +15,7 @@ const bounds: UnitBounds = [[-2.5066282747, -1.2533141374], [2.5066282747, 1.253
 /** The definition `/projections` holds for 'smyth-equal-surface' (the same object). */
 export const definition: ProjectionDefinition = {
   id: 'smyth-equal-surface', name: {en: 'Smyth equal-surface (equal-area cylindrical, 37.07°)', zh: '史密斯等面圆柱（37.07°）'}, family: 'cylindrical', properties: ['equal-area'],
-  create: () => geoCylindricalEqualArea().parallel(37.071435021042824), camera: 'longitude', centreScale: 1, bounds: () => bounds,
+  create: () => standardParallelProjection(cylindricalEqualAreaRaw, 37.071435021042824, 195.044), camera: 'longitude', centreScale: 1, bounds: () => bounds,
 }
 /**
  * Makes 'smyth-equal-surface' known to createProjection and the functions that take a ProjectionId; registering twice is harmless.

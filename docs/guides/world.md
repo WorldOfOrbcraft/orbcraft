@@ -152,6 +152,645 @@ console.log(entry.outcome, Math.round(crater.finalDiameterM), (sheet.solidifiedS
 
 <!-- exports:end -->
 
+<a id="core"></a>
+
+### `@dajiaohuang/orbcraft/core`
+
+无外部运行时依赖的入口，提供角度、随机数和执行精度配置。
+
+<!-- exports:start -->
+
+<details><summary>展开 19 个导出名称</summary>
+
+**运行时**
+
+`DEG`、`RAD`、`antimeridianOffset`、`executionProfile`、`fromSkyLongitude`、`lcg`、`mulberry32`、`mulberry32Next`、`mulberry32Value`、`nearestLongitude`
+
+`shorterTurn`、`skyLongitude`、`wrapAngle`、`wrapLongitude`、`wrapLongitudeTo`、`wrapSigned`
+
+**仅类型**
+
+`ExecutionProfile`、`LongitudeRange`、`LongitudeSeam`
+
+</details>
+
+<!-- exports:end -->
+
+<a id="geometry-convex"></a>
+
+### `@dajiaohuang/orbcraft/geometry/convex`
+
+`convexTriangles` 接收不重复终点的平面 XY 数组。仅处理严格凸环，遇到孔洞、凹角或数值不确定的转角返回 `undefined`，由调用方转交通用剖分器。
+
+<!-- exports:start -->
+
+**运行时**
+
+`convexTriangles`
+
+<!-- exports:end -->
+
+<a id="execution-profile"></a>
+
+### `@dajiaohuang/orbcraft/execution-profile`
+
+用 `executionProfile` 统一选择实时或离线计算策略。具体算法和误差由各模块定义。
+
+<!-- exports:start -->
+
+**运行时**
+
+`executionProfile`
+
+**仅类型**
+
+`ExecutionProfile`
+
+<!-- exports:end -->
+
+<a id="simulation-kepler"></a>
+
+### `@dajiaohuang/orbcraft/simulation/kepler`
+
+求解偏近点角。需要检查迭代收敛时使用 `solveEccentricAnomalyPrecise`。
+
+<!-- exports:start -->
+
+**运行时**
+
+`eccentricAnomaly`、`eccentricAnomalyPrecise`、`solveEccentricAnomalyPrecise`
+
+**仅类型**
+
+`PreciseEccentricAnomaly`、`PreciseEccentricAnomalyOptions`
+
+<!-- exports:end -->
+
+<a id="simulation-precise-waves"></a>
+
+### `@dajiaohuang/orbcraft/simulation/precise-waves`
+
+建立流体层与地震波场，用 `checkWavePrecision` 比较精度。
+
+<!-- exports:start -->
+
+**运行时**
+
+`checkWavePrecision`、`createPreciseFluidLayer`、`createPreciseSeismicField`、`createWaveFluid`、`createWaveSeismic`
+
+**仅类型**
+
+`PreciseFluidForcing`、`PreciseFluidLayer`、`PreciseSeismicField`、`WavePrecision`
+
+<!-- exports:end -->
+
+<a id="simulation-planet-climate"></a>
+
+### `@dajiaohuang/orbcraft/simulation/planet-climate`
+
+配置行星气候与化学储库，区分情景参数和观测资料。
+
+<!-- exports:start -->
+
+<details><summary>展开 120 个导出名称</summary>
+
+**运行时**
+
+`CHEMISTRY_YEAR_S`、`CLIMATE_SCENARIO_KINDS`、`EDDINGTON_GRAY_LIMB`、`RESERVOIR_IDS`、`STELLAR_CONSTANTS`、`adiabaticGradient`、`adjustGiant`、`advanceClimate`、`advanceGiant`、`blackbodyBandFraction`
+
+`bulkProperties`、`checkLimbLaw`、`chemistryDriver`、`climateBudget`、`climateCoordinates`、`climateScenario`、`climateScenarioProvenance`、`climateSun`、`climateSunGrid`、`climateTransport`
+
+`createClimateChemistry`、`diffusionLuminosity`、`eddingtonBeta`、`eddingtonLuminosity`、`eddingtonModelLuminosity`、`gasRadiationTemperature`、`gaussLegendre`、`giantBudget`、`giantColumnProfile`、`giantDiagnostics`
+
+`giantJets`、`giantModel`、`giantScenario`、`grayLimbIntensity`、`illustrativeCarbonCycle`、`ionizedMeanMolecularWeight`、`laneEmden`、`laneEmdenAt`、`limbIntensity`、`limbMean`
+
+`meanSurfaceK`、`neutralMeanMolecularWeight`、`photosphere`、`planck`、`prepareClimateTransport`、`radiativeGradient`、`radiativeProfile`、`renderClimateGlobe`、`renderClimateGlobeDetailed`、`rotatingStar`
+
+`spectralIrradiance`、`stellarEscapeVelocity`、`stellarIrradiance`、`stellarLightCurve`、`stellarLuminosity`、`stellarMapLuminosity`、`stellarOpacity`、`stellarScenario`、`stellarSpec`、`stellarStructure`
+
+`stellarSurfaceGravity`、`stellarTemperatureMap`、`stellarWorld`、`stepClimate`、`stepClimateChemistry`、`stepClimateSystem`、`stepGiant`、`stepIrradiatedClimate`
+
+**仅类型**
+
+`AdvanceReport`、`ChemistryConcentrations`、`ChemistryConfig`、`ChemistryDiagnostics`、`ChemistryReaction`、`ChemistrySnapshot`、`ClimateChemistry`、`ClimateColumn`、`ClimateDriver`、`ClimateFlux`
+
+`ClimateGlobeField`、`ClimateGlobeInfo`、`ClimateGlobeLegend`、`ClimateGlobeMode`、`ClimateGlobeOptions`、`ClimateGlobePalette`、`ClimateGlobeResult`、`ClimateGlobeRgb`、`ClimateLayer`、`ClimateProvenanceEntry`
+
+`ClimateScenarioKind`、`ClimateScenarioOptions`、`ClimateScenarioProvenance`、`ClimateState`、`ClimateTransportOutput`、`ClimateTransportPlan`、`ClimateWorld`、`Condensable`、`ForcingBreakdown`、`GasForcing`
+
+`GiantBody`、`GiantColumn`、`GiantCondensable`、`GiantGas`、`GiantModel`、`GiantState`、`GiantStep`、`GiantWorld`、`IrradianceOptions`、`LaneEmden`
+
+`LimbLaw`、`PlanetClimate`、`RadiativeProfile`、`RateContext`、`ReservoirId`、`Reservoirs`、`StellarComposition`、`StellarSpec`、`StellarSpecInput`、`StellarSpot`
+
+`StellarStructure`、`Substance`
+
+</details>
+
+<!-- exports:end -->
+
+<a id="physics-relativity"></a>
+
+### `@dajiaohuang/orbcraft/physics/relativity`
+
+按需载入相对论、黑洞与辐射计算。各求解器有独立的适用条件。
+
+<!-- exports:start -->
+
+<details><summary>展开 863 个导出名称</summary>
+
+**运行时**
+
+`ATOMIC_MASS_UNIT_KG`、`AdaptiveKerrRadiation3D`、`BOHR_RADIUS_M`、`BOLTZMANN_CONSTANT_JK`、`BZ_KAPPA_PARABOLOIDAL`、`BZ_KAPPA_SPLIT_MONOPOLE`、`BZ_MAD_DIMENSIONLESS_FLUX`、`BZ_SPLIT_MONOPOLE_KAPPA`、`CLASSICAL_ELECTRON_RADIUS_M`、`CRITICAL_IMPACT`
+
+`CoupledGrmhdRadM11D`、`CoupledKerrRadiation3D`、`CoupledSpacetime3D`、`DYNAMIC_METRIC_CAPABILITIES`、`DynamicMetricError`、`DynamicMetricGrmhd3D`、`DynamicMetricRadGrmhd3D`、`ELECTRON_MASS_KG`、`ELECTRON_REST_ENERGY_J`、`ELEMENTARY_CHARGE_C`
+
+`EULER_MASCHERONI`、`FIELD_ALPHA`、`FIELD_AXX`、`FIELD_AXY`、`FIELD_AXZ`、`FIELD_AYY`、`FIELD_AYZ`、`FIELD_AZZ`、`FIELD_BETAX`、`FIELD_BETAY`
+
+`FIELD_BETAZ`、`FIELD_BX`、`FIELD_BY`、`FIELD_BZ`、`FIELD_GAMMAX`、`FIELD_GAMMAY`、`FIELD_GAMMAZ`、`FIELD_GXX`、`FIELD_GXY`、`FIELD_GXZ`
+
+`FIELD_GYY`、`FIELD_GYZ`、`FIELD_GZZ`、`FIELD_K`、`FIELD_W`、`FINE_STRUCTURE_CONSTANT`、`FREE_FREE_COEFFICIENT_SI`、`GRAVITATIONAL_CONSTANT_SI`、`GRMHD_VARIABLES`、`Grmhd1D`
+
+`GrmhdError`、`GrmhdWork`、`HELIUM_ATOM_MASS_KG`、`HELIUM_II_IONIZATION_ENERGY_J`、`HELIUM_I_IONIZATION_ENERGY_J`、`HORIZON_IMPEDANCE_OHM`、`HYDROGEN_ATOM_MASS_KG`、`HYDROGEN_IONIZATION_ENERGY_J`、`KERR_FLUID_VARIABLES`、`KOMPANEETS_THOMSON_CROSS_SECTION_M2`
+
+`KerrFluid3D`、`KerrFluidError`、`KerrFluidWork`、`MAD_FLUX_THRESHOLD_GAUSSIAN`、`MAD_FLUX_THRESHOLD_HL`、`MRI_TARGET_Q_PHI`、`MRI_TARGET_Q_THETA`、`MultigroupKerrRadiation3D`、`NOMINAL_SOLAR_GM`、`NR_PLAYBACK_CAPABILITIES`
+
+`PLANCK_CONSTANT_JS`、`PROTON_MASS_KG`、`PURE_HYDROGEN_COMPOSITION`、`RADIATION_CONSTANT_JM3K4`、`RYDBERG_ENERGY_J`、`RadM11D`、`RadM1Error`、`RadM1Work`、`RadiationAmrBridge`、`RelativisticJet1D`
+
+`SOLAR_COMPOSITION`、`SPACETIME_EVOLUTION_CAPABILITIES`、`SPACETIME_FIELD_NAMES`、`SPACETIME_NUM_FIELDS`、`SPEED_OF_LIGHT_M_S`、`SPEED_OF_LIGHT_SI`、`STEFAN_BOLTZMANN_WM2K4`、`SYM3`、`SpacetimeError`、`SpacetimeEvolution3D`
+
+`SpacetimeWork`、`THOMSON_CROSS_SECTION_M2`、`TovError`、`VACUUM_PERMEABILITY_HM`、`VACUUM_PERMITTIVITY_FM`、`WIEN_FREQUENCY_X`、`allocateSpacetimeFields`、`analyzeStimulatedScattering`、`analyzeSustainedOutflow`、`applyPolarizedOperator`
+
+`assertNonNegativeFinite`、`assertPositiveFinite`、`assessPlasmaOpacityValidity`、`auditAccretionConservation`、`bandThermalModel`、`beamingFluxBoost`、`beamingFluxExponent`、`bendSchwarzschild`、`bernoulliJetFromBase`、`binaryAngularMomentum`
+
+`binaryCircularMergerTime`、`binaryOrbitalEnergy`、`binaryOrbitalPeriod`、`binaryPetersMergerTime`、`binaryRadiationRates`、`binaryTimeToCutoff`、`binaryTrackSemiMajorAxis`、`binaryValidity`、`blackHoleUnitScale`、`blandfordZnajekDiagnostics`
+
+`bolometricMeanOpacities`、`boostSpecificIntensity`、`boundFreeThermal`、`boundFreeThresholdsHz`、`boundaryLayerWidth`、`boyerLindquistMetric`、`brightnessTemperatureK`、`brokenCollimationNozzle`、`bssnD1Centered`、`bssnPointToPhysicalMetric`
+
+`buildJetSynchrotronInputs`、`buildPowerLawElectronBins`、`buildThinDisk`、`bzSpinCorrection`、`captureAccretionTimeSample`、`captureConservationSnapshot`、`cartesianKerrSchildMetric`、`characteristicSpeeds`、`characteristicSpeeds3D`、`cholesky3x3`
+
+`circularFourVelocity`、`collectFinitePsi4`、`collidingShellsProfile`、`comovingPathLengthM`、`comovingRadiationForce`、`comovingToEulerianRadiation`、`composePolarizedOperators`、`comptonizeIntensity`、`computeBssnRhs`、`computePhysicalRicciBssnAt`
+
+`computeSpacetimeDiagnostics`、`constantDensityStar`、`constantOpacityModel`、`convertKompaneetsSpectrum`、`coolSynchrotron`、`copyDynamicMetricSample`、`copyKerrFluidMetricSample`、`coupleDynamicFluidRadiation`、`coupleGrmhdRadiationSource`、`coupleKerrRadiationSource`
+
+`covariantForceToEvolvedSource`、`createAccretionUnitScale`、`createBssnPhysicalPoint`、`createBssnSliceInterpolator`、`createCoupledSpacetime`、`createDiskScreen`、`createDynamicGridMapping`、`createDynamicMatterSource`、`createDynamicMetricSample`、`createFlrwDynamicMetric`
+
+`createGreyPlasmaThermalModel`、`createKerrFluidMetricSample`、`createKerrTorus`、`createMetricSample`、`createNovikovThorneDisk`、`createNrPlayback`、`createNrWaveformModes`、`createPlasmaRadiationBands`、`createShadowMap`、`createSpacetimeEvolution`
+
+`createSpacetimeGrid`、`custom3DMetric`、`customJetNozzle`、`customMetric`、`derivedQuantities`、`derivedQuantities3D`、`diagnosePlasmaOpacityRegime`、`diagnoseSphericalHorizon`、`dimensionlessHorizonFlux`、`diskEmissionCosine`
+
+`diskRedshift`、`diskSurfaceEmitter`、`diskSurfaceIntensity`、`eddingtonLuminosityW`、`eddingtonPowerW`、`electronScatteringOpacity`、`enforceAlgebraicAndFloors`、`eulerianTau`、`eulerianTau3D`、`eulerianToComovingRadiation`
+
+`evaluateDynamicKerrRadiation`、`evaluateGaugeWaveAt`、`evaluateGrmhd`、`evaluateJetCell`、`evaluateKerrFluid`、`evaluateKerrRadiation`、`evaluateKompaneetsTendency`、`evaluateRadM1`、`evaluateSpacetimeMatter`、`evaluateSpectralBoundary`
+
+`evolveBinary`、`evolveKompaneetsCoupled`、`evolveKompaneetsStiff`、`evolvePeriodicM1`、`exchangeComptonEnergy`、`expandEquatorialSymmetry`、`extractVacuumPsi4Sphere`、`extrapolatePsi4`、`findDistortedHorizon`、`findNrMode`
+
+`findScatteringAbsorptionCrossoverHz`、`findSphericalHorizon`、`flrwScaleFactor`、`fluidDynamicMetricSource3D`、`fluidIndexToSpacetimeIndex`、`fluidTimeMetricWork3D`、`freeFreeAbsorption`、`freeFreeBolometricCoolingWm3`、`freeFreeGauntFactor`、`freeFreeMedium`
+
+`freeFreeThermal`、`functionMedium`、`gaussKronrod15`、`generateFlrwBssnSlices`、`gridCoordX`、`gridCoordY`、`gridCoordZ`、`gridIndex`、`grmhdConservedToOrthonormal`、`grmhdOrthonormalFromPrimitive`
+
+`grmhdOrthonormalPrimitiveToConserved`、`grmhdOrthonormalToConserved`、`grmhdOrthonormalToPrimitive`、`grmhdPrimitiveFromOrthonormal`、`grmhdPrimitiveToOrthonormal`、`groupMeanOpacities`、`harmonicTable`、`helicalPerpendicularFieldT`、`hydrogenicIonizationEnergyJ`、`hydrogenicPhotoionizationCrossSectionM2`
+
+`hydrogenicThresholdHz`、`idealGasEos`、`idealGasEos3D`、`importNrAsciiModes`、`importNrModesJson`、`initBowenYork`、`initBrillLindquist`、`initMinkowski`、`initPerturbedFlatSpace`、`initializeKerrTorus`
+
+`initializeSpacetimeFields`、`integrateAdaptive`、`integrateJetFluxDensity`、`integratePlasmaOpticalDepth`、`integratePlasmaOpticalDepthProfile`、`integrateTransfer`、`interpolateBssnMetricAt`、`isRealizableRadiation`、`isValidDynamicMetricSample`、`isValidKerrFluidMetricSample`
+
+`isValidMetricSample`、`jetBeaming`、`jetComovingPathLengthM`、`jetCounterJetRatio`、`jetSiScale`、`jetSiScaleFromBlackHole`、`kerrBlackHole`、`kerrCharacteristicOrbits`、`kerrCircularOrbit`、`kerrDomain`
+
+`kerrFundamentalQnm22`、`kerrIscoRadiusM`、`kerrMarginallyBoundRadiusM`、`kerrPhotonOrbitRadiusM`、`kerrPolarPotential`、`kerrRadialPotential`、`kerrRadiationConserved`、`kerrRadiationFrame`、`kerrScales`、`kerrSchildJetNozzle`
+
+`kerrSchildSchwarzschildMetric`、`kerrShadow`、`kerrSphericalPhotonConstants`、`kerrStaticLimitRadiusM`、`kleinNishinaCrossSectionM2`、`kleinNishinaDifferentialM2Sr`、`kleinNishinaFactor`、`kleinNishinaTransportCrossSectionM2`、`kramersOpacityModel`、`limbDarkeningFactor`
+
+`localLaunch`、`locatePhotosphereSpectrum`、`locatePlasmaPhotosphere`、`locateRosselandPhotosphere`、`logSpacedPressures`、`lorentzBoost4Vector`、`m1EddingtonFactor`、`m1PressureCoefficients`、`m1PressureTensor`、`m1RadiationRestVelocity`
+
+`madSaturationFluxWb`、`magneticAmr`、`magnetizedJetFromBase`、`mapRadialMatterToBssn`、`massOpacityModel`、`maxApparentSpeed`、`measureAccretionAsymmetries`、`measureAccretionEfficiency`、`measureAngularShellProfile`、`measureKerrTorusFlux`
+
+`measureKerrTorusHorizonFlux`、`measureKompaneetsMoments`、`measureMadState`、`measureMagnetizationProfile`、`measureMriQualityFactors`、`measurePlasmaBetaProfile`、`measureStrongFieldConvergence`、`measureUnboundOutflow`、`michelWindLimit`、`minkowski3DMetric`
+
+`minkowskiMetric`、`modifiedBlackbodyFluxWm2Hz`、`modifiedBlackbodyIntensity`、`momentumSource`、`momentumSource3D`、`normalizeComposition`、`nrAngularFrequencyToHz`、`nrEquatorialSymmetryDeviation`、`nrFitRingdown`、`nrModeFrequency`
+
+`nrModesAt`、`nrPeak`、`nrPhysicalScale`、`nrPolarizations`、`nrQuadrupoleChirpComparison`、`nrRadiatedQuantities`、`nrRemnantFromBalance`、`nrStrainAt`、`observedFromInvariant`、`oneMinusBetaCos`
+
+`packConserved`、`packConserved3D`、`packFlux`、`packFlux3D`、`packRadM1Conserved`、`packRadM1Flux`、`pageThorneClosedFormFlux`、`parseNrAsciiSeries`、`planckBandFraction`、`planckInvariantIntensity`
+
+`planckSpecificIntensity`、`planckSpectrumInto`、`plasmaOpacity`、`plasmaOpacityAt`、`plasmaOpacitySpectrumInto`、`plasmaState`、`plasmaTransferMedium`、`polarizedPropagationMatrix`、`polarizedSlabOperator`、`polytropicEos`
+
+`powerLawMedium`、`powerLawNozzle`、`prepareDiskSpectrum`、`prepareNrMode`、`prepareNrRadiationWindows`、`prepareNrStrain`、`prepareWaveObserver`、`primitiveToConserved`、`primitiveToConserved3D`、`primitiveToFlux`
+
+`primitiveToFlux3D`、`primitiveToSource`、`primitiveToSource3D`、`projectDetectorStrain`、`projectKerrFluidRadiationMatter`、`propagatePolarizedRay`、`psi4ToNews`、`psi4ToStrain`、`radConservedToOrthonormal`、`radM1CharacteristicSpeeds`
+
+`radM1MomentumSource`、`radM1SourceFromWork`、`radM1StressEnergy`、`radM1ToFlux`、`radOrthonormalToConserved`、`radialMatterAdmDiagnostics`、`radialMatterConstraintResiduals`、`radialMatterInitialData`、`radialMatterOuterBoundary`、`radiationFourForceComoving`
+
+`radiationFourForceCoordinate`、`radiationFourForceOrthonormal`、`reconstructRadialMatter`、`recoverPrimitive`、`recoverPrimitive3D`、`recoverPrimitive3DInto`、`redshiftFactor`、`relativisticDopplerFactor`、`resampleBssnFieldsToFluidGrid`、`resolveJetVelocity`
+
+`retimePsi4`、`rindlerMetric`、`rosselandBandFraction`、`rotateStokesBasis`、`runBinaryConvergence`、`runSpacetimeResolutionStudy`、`sahaHydrogenHelium`、`sampleBssnDynamicMetricAtIndex`、`sampleBssnMetricDerivativesAt`、`sampleFieldAt`
+
+`sampleRadialMatterProfile`、`sampleSpacetimeAt`、`sampleSpacetimeMatterMetric`、`scaleJetProfileToSi`、`scaleWaveStrainToSI`、`scaledBesselK0`、`schwarzschildField`、`schwarzschildMetric`、`schwarzschildScale`、`shiftNrTimes`
+
+`solveBernoulliJet`、`solveBoseEinsteinEquilibrium`、`solveComptonTemperature`、`solveCoupledSourceCore`、`solveFixedBackgroundCore`、`solveImplicitCoupledSource`、`solveImplicitRadiationSource`、`solveKompaneetsSteadyState`、`solveMagnetizedJet`、`solveRadialMatterConstraints`
+
+`solveRadialMatterMomentum`、`solveTov`、`sourceFromWork`、`sourceFromWork3D`、`spacetimeIndexToFluidIndex`、`spatialDet`、`spatialInverse`、`spectralShift`、`sphericalKerrSchildMetric`、`spinWeightedHarmonic`
+
+`spinWeightedPolar`、`sqrtGamma`、`sqrtGamma3D`、`stokesDiagnostics`、`studyRadialMatterConvergence`、`symmetric3Det`、`symmetric3Invert`、`synchrotronKernel`、`synchrotronMedium`、`synthesizeWave`
+
+`tangledPerpendicularFieldT`、`thermalComptonize`、`thermalEquilibriumTemperature`、`thermalMedium`、`thermalRosselandScatteringFactor`、`thomsonCrossSectionM2`、`tovSequence`、`traceKerr`、`traceSchwarzschild`、`transferStepInvariant`
+
+`transformStressEnergyChart`、`twoTemperature`、`vacuumHamiltonianGrid`、`valenciaEulerianWork3D`、`validatePeriodicM1`、`validateSphericalAccretionGrid`、`verifyExpandingUniverseEvolution`、`waveAngularMomentumZFlux`、`waveEnergyFlux`、`wavespeedsFromWork`
+
+`wavespeedsFromWork3D`、`weightRadialMatter`、`weightedQuantile`、`wrapStationaryMetric`
+
+**仅类型**
+
+`AccretionAsymmetryOptions`、`AccretionAsymmetryReport`、`AccretionConservationAuditReport`、`AccretionConservationSnapshot`、`AccretionEfficiencyOptions`、`AccretionEfficiencyReport`、`AccretionTimeSample`、`AccretionUnitScale`、`AccretionUnitScaleOptions`、`AdaptiveRadiationCell`
+
+`AdaptiveRadiationOptions`、`AnalyzeStimulatedScatteringOptions`、`AngularBinSummary`、`AngularShellProfileOptions`、`AngularShellProfileReport`、`AngularShellSummary`、`AngularZoneSummary`、`AzimuthalModeEntry`、`AzimuthalSpectrumSummary`、`BernoulliJetParams`
+
+`BernoulliJetSolution`、`BinaryConstants`、`BinaryConvergenceOptions`、`BinaryConvergenceResult`、`BinaryEvolution`、`BinaryEvolveOptions`、`BinaryMasses`、`BinaryOrbit`、`BinaryRates`、`BinarySample`
+
+`BinaryTimeOptions`、`BinaryTimeResult`、`BinaryValidity`、`BinaryValidityLevel`、`BinaryValidityOptions`、`BinaryValidityReason`、`BlackHoleJetScaleInput`、`BlandfordZnajekDiagnostics`、`BlandfordZnajekInput`、`BoseEinsteinEquilibriumResult`
+
+`BoundFreeOptions`、`BoundFreeResult`、`BowenYorkDiagnostic`、`BowenYorkInitialDataSpec`、`BowenYorkPuncture`、`BrokenCollimationNozzleOptions`、`BssnDerivativeOptions`、`BssnPhysicalPoint`、`BssnRhsParams`、`BssnRhsStatus`
+
+`BssnSliceInterpolatorOptions`、`BssnSliceSnapshot`、`BzSpinModel`、`BzTopology`、`CaptureAccretionTimeSampleOptions`、`CircularFourVelocity`、`ComptonTemperatureResult`、`ConservationAuditOptions`、`ConstantDensityStar`、`ContinuousPlasmaProfile`
+
+`ConvergenceGrid`、`ConvergenceNorm`、`ConvertKompaneetsSpectrumOptions`、`ConvertedKompaneetsSpectrum`、`CoupledGrmhdRadM1Diagnostics`、`CoupledGrmhdRadM1Options`、`CoupledSpacetimeOptions`、`CoupledSpacetimeRadiationOptions`、`Custom3DMetricInput`、`CustomBoundFreeEdge`
+
+`CustomMetricInput`、`CustomNozzleOptions`、`DiagnosticOptions`、`DiskAtmosphere`、`DiskScreen`、`DiskSurfaceEmitterOptions`、`DistortedHorizonDiagnostic`、`DistortedHorizonOptions`、`DistortedHorizonResult`、`DominantOpacityChannel`
+
+`DynamicFluidExternalContext`、`DynamicFluidExternalSource`、`DynamicFluidRadiationCouplingResult`、`DynamicGridMapping`、`DynamicMatterSourceOptions`、`DynamicMetricErrorCode`、`DynamicMetricGrmhd3DOptions`、`DynamicMetricGrmhdDiagnostics`、`DynamicMetricProvider`、`DynamicMetricRadGrmhdOptions`
+
+`DynamicMetricSample`、`ElectronBin`、`ElectronScatteringResult`、`EquilibriumDistributionKind`、`EvaluateKompaneetsTendencyOptions`、`EvaluateSpectralBoundaryOptions`、`EvolveKompaneetsCoupledOptions`、`EvolveKompaneetsCoupledResult`、`EvolveKompaneetsStiffOptions`、`EvolveKompaneetsStiffResult`
+
+`ExpandingUniverseCheckOptions`、`ExpandingUniverseVerification`、`ExteriorDomain`、`ExtrapolatedPsi4`、`FinitePsi4`、`FixedBackgroundCoreResult`、`FlrwExpansionSpec`、`FreeFreeGauntModel`、`FreeFreeMediumOptions`、`FreeFreeResult`
+
+`GeodesicInput`、`Grmhd1DOptions`、`GrmhdBoundary`、`GrmhdConserved`、`GrmhdDerived`、`GrmhdDiagnostics`、`GrmhdEos`、`GrmhdErrorCode`、`GrmhdMetric`、`GrmhdMetricSample`
+
+`GrmhdOrthonormalPrimitive`、`GrmhdOrthonormalState`、`GrmhdPrimitive`、`GrmhdPrimitiveInput`、`GrmhdProfileName`、`GrmhdRecovery`、`GrmhdRecoveryOptions`、`GrmhdSpeeds`、`GroupClosureMode`、`GroupMeanOpacityResult`
+
+`GroupMeanOptions`、`HemisphericalBalance`、`HorizonCoefficients`、`HorizonFluxSummary`、`HorizonShellTarget`、`HorizonSlice`、`HydrogenicMetalSpec`、`InternalShockOptions`、`IntervalConservationAudit`、`IonSpeciesDensity`
+
+`IonizationMode`、`JetBeamingOptions`、`JetBeamingState`、`JetCellDiagnostics`、`JetCellSi`、`JetDiagnostics`、`JetElectronNormalization`、`JetElectronPrescription`、`JetEmissionGeometry`、`JetNozzleGeometry`
+
+`JetObserverOptions`、`JetSiScale`、`JetSiScaleInput`、`JetSynchrotronCellDiagnostics`、`JetSynchrotronTransferInputs`、`JetVelocityInput`、`KerrBlackHole`、`KerrCharacteristicOrbits`、`KerrCircularOrbit`、`KerrDomain`
+
+`KerrFluid3DOptions`、`KerrFluidAxisBoundary`、`KerrFluidBoundary`、`KerrFluidConserved`、`KerrFluidCovariantForce`、`KerrFluidDerived`、`KerrFluidDiagnostics`、`KerrFluidDivergenceControl`、`KerrFluidEos`、`KerrFluidErrorCode`
+
+`KerrFluidExternalSource`、`KerrFluidFieldName`、`KerrFluidMetric`、`KerrFluidMetricSample`、`KerrFluidPrimitive`、`KerrFluidPrimitiveInput`、`KerrFluidRadiationContext`、`KerrFluidRadiationMatterInput`、`KerrFluidRecovery`、`KerrFluidRecoveryOptions`
+
+`KerrFluidRecoveryStatus`、`KerrFluidSpeeds`、`KerrOrbitStability`、`KerrScales`、`KerrSense`、`KerrTorus`、`KerrTorusOptions`、`KerrTraceCallback`、`KerrTraceEvent`、`KerrTraceInput`
+
+`KerrTraceInterval`、`KerrTraceInvariants`、`KerrTraceKind`、`KerrTraceResult`、`KerrTraceSample`、`KerrTraceStop`、`KompaneetsGrid`、`KompaneetsMoments`、`KompaneetsSteadyStateResult`、`KompaneetsTendencyResult`
+
+`LimbDarkening`、`LocatePhotosphereOptions`、`MadRegime`、`MadStateOptions`、`MadStateReport`、`MagnetizationOptions`、`MagnetizationRadialShellSummary`、`MagnetizationRegimeSummary`、`MagnetizationReport`、`MagnetizationStats`
+
+`MagnetizedJetInvariants`、`MagnetizedJetSolution`、`MatterConstraintOptions`、`MatterConstraintSolution`、`MeasureKompaneetsMomentsOptions`、`MetricFieldKey3D`、`MichelWindLimit`、`ModifiedBlackbodyResult`、`MriQualityOptions`、`MriQualityReport`
+
+`MriRadialShellSummary`、`MuellerMatrix`、`NovikovThorneDisk`、`NovikovThorneParameters`、`NrAsciiOptions`、`NrEvalOptions`、`NrMode`、`NrModeInput`、`NrModesJson`、`NrOrientation`
+
+`NrPhysicalScale`、`NrPlayback`、`NrPlaybackSample`、`NrPlaybackStage`、`NrPlaybackStatus`、`NrPolarizationSeries`、`NrProvenance`、`NrRadiated`、`NrRingdownFit`、`NrScaleInput`
+
+`NrSymmetry`、`NrWaveformModes`、`OutflowPersistenceClassification`、`PerSegment`、`PeriodicM1Batch`、`PhotosphereCriterion`、`PhotosphereResult`、`PlasmaBetaOptions`、`PlasmaBetaRadialShellSummary`、`PlasmaBetaReport`
+
+`PlasmaComposition`、`PlasmaOpacityModelOptions`、`PlasmaOpacityPoint`、`PlasmaOpacityRegimeDiagnosis`、`PlasmaOpacitySpectrumBuffers`、`PlasmaOpticalDepthResult`、`PlasmaPathPoint`、`PlasmaRadiationBandsOptions`、`PlasmaState`、`PlasmaStateOptions`
+
+`PlasmaThermalAdapterOptions`、`PlasmaTransferMediumOptions`、`PlasmaValidityReport`、`Polarization`、`PolarizedOperator`、`PolarizedPropagation`、`PolarizedRaySegment`、`PolytropicEosOptions`、`PowerLawMediumOptions`、`PowerLawNozzleOptions`
+
+`Psi4ExtractionOptions`、`Psi4Mode`、`Psi4Sphere`、`QuadratureOptions`、`QuadratureResult`、`QuantileSummary`、`RadM11DOptions`、`RadM1BackgroundState`、`RadM1Boundary`、`RadM1Closure`
+
+`RadM1Conserved`、`RadM1CoordinateCouplingResult`、`RadM1CoupledSourceResult`、`RadM1Diagnostics`、`RadM1ErrorCode`、`RadM1ImplicitOptions`、`RadM1ImplicitResult`、`RadM1Moments`、`RadM1Opacity`、`RadM1PressureTensor`
+
+`RadM1ProfileName`、`RadM1Speeds`、`RadM1ThermalModel`、`RadM1Velocity`、`RadialMatterCurvature`、`RadialMatterProfile`、`RadialMatterSource`、`RadiationAdaptDecision`、`RadiationBand`、`RadiationPoint`
+
+`RelativisticJetOptions`、`ResolvedHorizonShell`、`RetardedPsi4`、`SahaIonizationResult`、`SampledMatterProfile`、`ScalarField3D`、`ScatteringModel`、`SolveBoseEinsteinEquilibriumOptions`、`SolveComptonTemperatureOptions`、`SolveKompaneetsSteadyStateOptions`
+
+`SpacetimeBoundaryKind`、`SpacetimeConvergenceRate`、`SpacetimeDiagnostics`、`SpacetimeErrorCode`、`SpacetimeEvolutionOptions`、`SpacetimeFieldName`、`SpacetimeGaugeOptions`、`SpacetimeGrid`、`SpacetimeGridBounds`、`SpacetimeGridSpec`
+
+`SpacetimeGuardOptions`、`SpacetimeInitialDataSpec`、`SpacetimeInitialDataSummary`、`SpacetimeMatterPoint`、`SpacetimeMatterProjections`、`SpacetimeMatterSource`、`SpacetimeOrder`、`SpacetimePuncture`、`SpacetimePunctureDiagnostic`、`SpacetimePunctureSummary`
+
+`SpacetimeResolutionEntry`、`SpacetimeResolutionStudy`、`SpacetimeResolutionStudyOptions`、`SpacetimeSample`、`SpacetimeShiftKind`、`SpacetimeSlicingKind`、`SpectralBoundaryEvaluation`、`SpectralBoundaryPair`、`SpectralBoundarySpec`、`SpectralRepresentation`
+
+`SphericalAccretionDomain`、`SphericalHorizonDiagnostic`、`SphericalHorizonOptions`、`SphericalHorizonSearchOptions`、`SphericalHorizonSearchResult`、`StiffKompaneetsMethod`、`StimulatedScatteringAnalysis`、`Stokes`、`StrongFieldConvergenceReport`、`SurfaceEmitter`
+
+`SustainedOutflowOptions`、`SustainedOutflowReport`、`ThermalComptonizationOptions`、`ThermalComptonizationResult`、`ThermalMediumOptions`、`ThinDiskOptions`、`TovEquationOfState`、`TovErrorCode`、`TovOptions`、`TovProfile`
+
+`TovSequence`、`TovSequencePoint`、`TovSolution`、`TransferMedium`、`TransferOptions`、`TransferRays`、`TransferSummary`、`UnboundCriterionSummary`、`UnboundExtractionShellSummary`、`UnboundOutflowOptions`
+
+`UnboundOutflowReport`、`UniformRadiationGeometry`、`UniformRadiationSource`、`UniformRadiationTransfer`、`ValidityLevel`、`WaveModes`、`WavePolarizations`、`WaveTransform`、`WeightedSample`
+
+</details>
+
+<!-- exports:end -->
+
+<a id="physics-impact"></a>
+
+### `@dajiaohuang/orbcraft/physics/impact`
+
+碰撞计算的公共入口。只需要单项求解时可以直接使用下面的细分入口。
+
+<!-- exports:start -->
+
+<details><summary>展开 133 个导出名称</summary>
+
+**运行时**
+
+`AMBIENT_ROCK_K`、`ASPECT_MAX`、`ASPECT_MIN`、`CURVE_LIMIT`、`DEFAULT_EJECTA_SHARE`、`DEFAULT_RESOLUTION`、`DEFAULT_RESTITUTION`、`DEFAULT_TANGENTIAL_COUPLING`、`DRAPER_K`、`DRAPER_RAMP_K`
+
+`EJECTA_SHARE`、`E_MAX`、`GRUNEISEN`、`HUGONIOT_C`、`HUGONIOT_S`、`IMPACT_MELT`、`MAX_ENERGY_J_PER_KG`、`MAX_PAIRS`、`MAX_PIECES`、`MAX_SCAN`
+
+`MAX_STEPS`、`MELT_ENERGY_J_PER_KG`、`MELT_K`、`MELT_START_J_PER_KG`、`MELT_STEPS`、`MU_BOUND`、`MU_ROLL`、`PASSES`、`PLUME_TABLE_LIMIT`、`REVEAL_ALLOWANCE_S`
+
+`RHO0`、`ROLL_RES`、`SEED_DISORDER`、`SHEAR_COUPLING`、`SHOCK_DECAY`、`SHOCK_REFERENCE_PA`、`SLAB_PARTICLES`、`VAPOR_FULL_J_PER_KG`、`VAPOR_START_J_PER_KG`、`accretedScars`
+
+`angularClosure`、`blanketEnd`、`bodyInertia`、`clearImpactFluidCache`、`clearStressCache`、`coincidentAngle`、`contactFrame`、`continuityRates`、`createFragmentCooling`、`createImpactPlumes`
+
+`debrisAngularMomentum`、`debrisAxes`、`debrisContact`、`debrisInertia`、`debrisKineticEnergy`、`debrisMomentum`、`debrisPairs`、`domeEnd`、`energyForMeltShare`、`eos`
+
+`escapeSpeed`、`failedBy`、`footprint`、`groundOf`、`healScars`、`heatedRock`、`impactFluid`、`impactFluidStats`、`impactLattice`、`impactLoad`
+
+`impactMeltShare`、`impactPlume`、`impactPulse`、`inspectImpact`、`integrateImpact`、`localDamage`、`materialStrength`、`meanScar`、`normalizeScars`、`partitionBody`
+
+`planarShock`、`plumeEnd`、`plumeTables`、`resetStressStats`、`resolveDebris`、`resolveDebrisCopy`、`restitution`、`runSlabImpact`、`scarAfterStrike`、`seedImpact`
+
+`separateFromCores`、`shockMelt`、`solveStress`、`solveStressAt`、`specificImpactEnergy`、`splitQuota`、`stressDamage`、`stressStats`、`strikeScars`、`summarizeStress`
+
+`validAspect`、`validScars`、`visibleShare`、`voxelImpact`、`weakestFace`
+
+**仅类型**
+
+`ContactFrame`、`DebrisBody`、`DebrisContactInfo`、`Direction`、`ExposedHeat`、`FragmentCoolingOptions`、`HeatPoint`、`HeatedRock`、`HotFragment`、`ImpactAggregate`
+
+`ImpactBody`、`ImpactCheckpoint`、`ImpactFluid`、`ImpactFragment`、`ImpactHeatOptions`、`ImpactPlumesOptions`、`ImpactPulse`、`ImpactVector`、`LatticePiece`、`PlumeBody`
+
+`PlumeContact`、`PlumeHit`、`PlumePoint`、`Scars`、`StressSolution`、`StressSummary`、`Vec3`、`VoxelImpactOptions`
+
+</details>
+
+<!-- exports:end -->
+
+<a id="physics-impact-continuum"></a>
+
+### `@dajiaohuang/orbcraft/physics/impact-continuum`
+
+计算连续介质碰撞响应。记录网格分辨率和材料参数以复核结果。
+
+<!-- exports:start -->
+
+<details><summary>展开 70 个导出名称</summary>
+
+**运行时**
+
+`SPH_SUPPORT`、`advanceSolidPoint`、`blastBench`、`calibration`、`checkShockJump`、`crackSurface`、`createSphPairSearch3`、`densityFromPressureEnergy`、`energyFromPressure`、`evaluateEOS`
+
+`fluidizeImpact`、`hugoniotState`、`inspectHydro`、`inspectTetra`、`integrateHydro`、`integrateTetra`、`isImpactEOS`、`isentropicProcess`、`linearUsUpState`、`mixture`
+
+`phase`、`plasticity`、`porosity`、`radDiffusion`、`refinement`、`relaxation`、`releaseTetraFaces`、`remnants`、`seedHydroStrata`、`seedSolidPoint`
+
+`seedTetra`、`shockFromParticleSpeed`、`shockTube`、`soundSpeedFromPressure`、`sphCurl3`、`sphDensity3`、`sphDivergence3`、`sphGradient3`、`sphInterpolate3`、`sphKernel3`
+
+`sphLaplacian3`、`sphPairs3`、`sphPairsPacked3`、`sphSlope3`、`sphSmooth3`、`spinContact`、`stepHydro`、`stepTetra`、`stepThermalHydro`、`strata`
+
+`surfaceFit`、`tetraBlock`、`tetraGeometry`、`tetraGradient`、`treeGravity`、`validateEOS`
+
+**仅类型**
+
+`EOSState`、`HydroParticle`、`HydroState`、`HydroThermalLaw`、`HydroTreePolicy`、`ImpactEOS`、`ShockCheck`、`ShockedState`、`SolidLaw`、`SolidNode`
+
+`SolidPoint`、`SphVec3`、`TetraInput`、`TetraState`
+
+</details>
+
+<!-- exports:end -->
+
+<a id="physics-offline-impact"></a>
+
+### `@dajiaohuang/orbcraft/physics/offline-impact`
+
+离线运行碰撞计算。比较结果时保持初始状态和计算预算一致。
+
+<!-- exports:start -->
+
+**运行时**
+
+`inspectImpact`、`integrateImpact`、`seedImpact`
+
+**仅类型**
+
+`ImpactAggregate`、`ImpactCheckpoint`、`ImpactVector`
+
+<!-- exports:end -->
+
+<a id="physics-impact-fluid"></a>
+
+### `@dajiaohuang/orbcraft/physics/impact-fluid`
+
+模拟冲击下的流体响应。检查时间步数和内能限值。
+
+<!-- exports:start -->
+
+<details><summary>展开 22 个导出名称</summary>
+
+**运行时**
+
+`GRUNEISEN`、`HUGONIOT_C`、`HUGONIOT_S`、`MAX_ENERGY_J_PER_KG`、`MAX_STEPS`、`MELT_ENERGY_J_PER_KG`、`MELT_START_J_PER_KG`、`RHO0`、`SEED_DISORDER`、`SHEAR_COUPLING`
+
+`SHOCK_REFERENCE_PA`、`SLAB_PARTICLES`、`VAPOR_FULL_J_PER_KG`、`VAPOR_START_J_PER_KG`、`clearImpactFluidCache`、`continuityRates`、`eos`、`impactFluid`、`impactFluidStats`、`planarShock`
+
+`runSlabImpact`
+
+**仅类型**
+
+`ImpactFluid`
+
+</details>
+
+<!-- exports:end -->
+
+<a id="physics-impact-heat"></a>
+
+### `@dajiaohuang/orbcraft/physics/impact-heat`
+
+估算碰撞热效应。区分岩石温度与发光显示。
+
+<!-- exports:start -->
+
+<details><summary>展开 36 个导出名称</summary>
+
+**运行时**
+
+`AMBIENT_ROCK_K`、`CURVE_LIMIT`、`DRAPER_K`、`DRAPER_RAMP_K`、`EJECTA_SHARE`、`IMPACT_MELT`、`MELT_K`、`MELT_STEPS`、`PLUME_TABLE_LIMIT`、`REVEAL_ALLOWANCE_S`
+
+`SHOCK_DECAY`、`blanketEnd`、`createFragmentCooling`、`createImpactPlumes`、`domeEnd`、`energyForMeltShare`、`groundOf`、`heatedRock`、`impactMeltShare`、`impactPlume`
+
+`plumeEnd`、`plumeTables`、`shockMelt`、`specificImpactEnergy`、`visibleShare`
+
+**仅类型**
+
+`ExposedHeat`、`FragmentCoolingOptions`、`HeatPoint`、`HeatedRock`、`HotFragment`、`ImpactHeatOptions`、`ImpactPlumesOptions`、`PlumeBody`、`PlumeContact`、`PlumeHit`
+
+`PlumePoint`
+
+</details>
+
+<!-- exports:end -->
+
+<a id="physics-impact-stress"></a>
+
+### `@dajiaohuang/orbcraft/physics/impact-stress`
+
+用 `solveStress` 求应力，结合材料强度判断失效。
+
+<!-- exports:start -->
+
+**运行时**
+
+`clearStressCache`、`failedBy`、`materialStrength`、`resetStressStats`、`solveStress`、`solveStressAt`、`stressDamage`、`stressStats`、`summarizeStress`
+
+**仅类型**
+
+`StressSolution`、`StressSummary`
+
+<!-- exports:end -->
+
+<a id="physics-voxel-impact"></a>
+
+### `@dajiaohuang/orbcraft/physics/voxel-impact`
+
+通过体素离散模拟碰撞，改变分辨率时检查收敛和守恒误差。
+
+<!-- exports:start -->
+
+<details><summary>展开 21 个导出名称</summary>
+
+**运行时**
+
+`DEFAULT_EJECTA_SHARE`、`DEFAULT_RESOLUTION`、`DEFAULT_RESTITUTION`、`DEFAULT_TANGENTIAL_COUPLING`、`angularClosure`、`bodyInertia`、`contactFrame`、`impactLattice`、`impactLoad`、`impactPulse`
+
+`partitionBody`、`separateFromCores`、`splitQuota`、`voxelImpact`
+
+**仅类型**
+
+`ContactFrame`、`ImpactBody`、`ImpactFragment`、`ImpactPulse`、`LatticePiece`、`Vec3`、`VoxelImpactOptions`
+
+</details>
+
+<!-- exports:end -->
+
+<a id="physics-debris-contacts"></a>
+
+### `@dajiaohuang/orbcraft/physics/debris-contacts`
+
+处理碎片接触。大规模场景需要核对碎片数和接触对上限。
+
+<!-- exports:start -->
+
+<details><summary>展开 25 个导出名称</summary>
+
+**运行时**
+
+`ASPECT_MAX`、`ASPECT_MIN`、`E_MAX`、`MAX_PAIRS`、`MAX_PIECES`、`MAX_SCAN`、`MU_BOUND`、`MU_ROLL`、`PASSES`、`ROLL_RES`
+
+`coincidentAngle`、`debrisAngularMomentum`、`debrisAxes`、`debrisContact`、`debrisInertia`、`debrisKineticEnergy`、`debrisMomentum`、`debrisPairs`、`escapeSpeed`、`resolveDebris`
+
+`resolveDebrisCopy`、`restitution`、`validAspect`
+
+**仅类型**
+
+`DebrisBody`、`DebrisContactInfo`
+
+</details>
+
+<!-- exports:end -->
+
+<a id="simulation-shock-field"></a>
+
+### `@dajiaohuang/orbcraft/simulation/shock-field`
+
+创建冲击场与参考结果，用 `releaseShockRuns` 释放缓存。
+
+<!-- exports:start -->
+
+<details><summary>展开 16 个导出名称</summary>
+
+**运行时**
+
+`SHOCK_GRID`、`SHOCK_STEPS`、`createShockField`、`createShockReference`、`releaseShockRuns`、`shockElongation`、`shockGain`、`shockHeat`、`shockInitial`、`shockLayer`
+
+`shockMedium`、`shockMip`、`shockMipLevel`
+
+**仅类型**
+
+`ShockField`、`ShockPose`、`ShockStats`
+
+</details>
+
+<!-- exports:end -->
+
+<a id="simulation-impact-tracks"></a>
+
+### `@dajiaohuang/orbcraft/simulation/impact-tracks`
+
+生成碰撞碎片轨迹和遮挡信息，供画面合成使用。
+
+<!-- exports:start -->
+
+<details><summary>展开 18 个导出名称</summary>
+
+**运行时**
+
+`CORE_FRACTION`、`MIN_LAYER_ALPHA`、`MIN_LAYER_AREA`、`createBursts`、`createFragmentOcclusion`、`emberRect`、`footprintStretch`、`layerWorthPainting`、`outsideCanvas`、`piecesTrack`
+
+`polygonsArea`、`salvageTiming`
+
+**仅类型**
+
+`FragmentOcclusion`、`OcclusionView`、`PiecesTrack`、`TrackPoint`、`TrackedPiece`、`TrackedWorld`
+
+</details>
+
+<!-- exports:end -->
+
+<a id="simulation-impact-replay"></a>
+
+### `@dajiaohuang/orbcraft/simulation/impact-replay`
+
+用 `createImpactReplay` 建立可回放的碰撞序列。
+
+<!-- exports:start -->
+
+**运行时**
+
+`createImpactReplay`
+
+**仅类型**
+
+`ImpactReplay`、`ReplayClipChoice`、`ReplayOptions`、`ReplayPhase`、`ReplayPhaseInfo`、`ReplayStep`、`ReplayStepRequest`、`ReplayTake`
+
+<!-- exports:end -->
+
+<a id="simulation-impact-mix"></a>
+
+### `@dajiaohuang/orbcraft/simulation/impact-mix`
+
+配置碰撞音效的优先级、限流和压低背景音量的行为。
+
+<!-- exports:start -->
+
+<details><summary>展开 26 个导出名称</summary>
+
+**运行时**
+
+`ChatterLimiter`、`DuckTracker`、`IMPACT_KINDS`、`MATERIAL_ALIASES`、`VOICE_PRIORITY`、`VoiceBudget`、`canonicalImpact`、`canonicalKind`、`canonicalMaterial`、`canonicalSeed`
+
+`createImpactMixBus`、`duckDepth`、`duckEvents`、`maxLateFor`、`planImpactEvent`、`resolveMixVolumes`、`softCeilingCurve`、`usableMoment`
+
+**仅类型**
+
+`DuckEvent`、`DuckInterval`、`ImpactEventClock`、`ImpactEventPlan`、`ImpactMixBus`、`ImpactMixBusOptions`、`MixVolumes`、`VoiceReservation`
+
+</details>
+
+<!-- exports:end -->
+
+
 <a id="core-random"></a>
 
 ### `@dajiaohuang/orbcraft/core/random`
@@ -352,7 +991,7 @@ console.log(entry.outcome, Math.round(crater.finalDiameterM), (sheet.solidifiedS
 
 <!-- exports:start -->
 
-<details><summary>展开 268 个导出名称</summary>
+<details><summary>展开 273 个导出名称</summary>
 
 **运行时**
 
@@ -370,23 +1009,23 @@ console.log(entry.outcome, Math.round(crater.finalDiameterM), (sheet.solidifiedS
 
 `aerosolTransmission`、`allocateField`、`allocatePower`、`angularMomentum`、`atmosphericEntry`、`ballisticFlight`、`blanketLight`、`blastOverpressurePa`、`blastWindMs`、`bolideLuminousEfficiency`
 
-`boxClimate`、`boxInertia`、`co2AirborneFraction`、`co2Response`、`co2WarmingK`、`components`、`conductance`、`connectionDemand`、`connectionStiffness`、`craterScaling`
+`boxClimate`、`boxInertia`、`co2AirborneFraction`、`co2Response`、`co2WarmingK`、`compileEquilibriumTideField`、`components`、`conductance`、`connectionDemand`、`connectionStiffness`
 
-`craterTarget`、`cyclesToFailure`、`cylinderInertia`、`detectContacts`、`ejectaDistribution`、`ejectaThicknessM`、`elasticLoveNumbers`、`entryTrajectory`、`equilibriumTide`、`exposedSurfaceK`
+`craterScaling`、`craterTarget`、`cyclesToFailure`、`cylinderInertia`、`detectContacts`、`ejectaDistribution`、`ejectaThicknessM`、`elasticLoveNumbers`、`entryTrajectory`、`equilibriumTide`
 
-`fireballRadiusM`、`freeAirOverpressurePa`、`freshConnection`、`getFieldModel`、`getMaterial`、`globalAerosolShare`、`heatCapacity`、`hingeFrom`、`impactAerosolLoading`、`impactSeismicMagnitude`
+`exposedSurfaceK`、`fireballRadiusM`、`freeAirOverpressurePa`、`freshConnection`、`getFieldModel`、`getMaterial`、`globalAerosolShare`、`heatCapacity`、`hingeFrom`、`impactAerosolLoading`
 
-`impactTsunami`、`impactorStrengthPa`、`kineticEnergy`、`linearMomentum`、`listFieldModels`、`listMaterials`、`magmaOceanCooling`、`massProperties`、`massPropertiesTs`、`maxwellLoveNumber`
+`impactSeismicMagnitude`、`impactTsunami`、`impactorStrengthPa`、`kineticEnergy`、`linearMomentum`、`listFieldModels`、`listMaterials`、`magmaOceanCooling`、`massProperties`、`massPropertiesTs`
 
-`mcGetchinThicknessM`、`meltSheetCooling`、`nozzleDirection`、`oceanVaporization`、`overpressureRangeM`、`packWorld`、`parallelAxis`、`permanentShape`、`physicsBackend`、`physicsCapabilities`
+`maxwellLoveNumber`、`mcGetchinThicknessM`、`meltSheetCooling`、`nozzleDirection`、`oceanVaporization`、`overpressureRangeM`、`packWorld`、`parallelAxis`、`permanentShape`、`physicsBackend`
 
-`plumeLight`、`plumeSettingsFromCrater`、`pointVelocity`、`principalAxes`、`proportionalField`、`radiativeCooling`、`reachable`、`registerFieldModel`、`registerMaterial`、`rotateInertia`
+`physicsCapabilities`、`plumeLight`、`plumeSettingsFromCrater`、`pointVelocity`、`prepareEquilibriumTideFrame`、`principalAxes`、`proportionalField`、`radiativeCooling`、`reachable`、`registerFieldModel`
 
-`runPhysics`、`seismicEnergyJ`、`shearModulusPa`、`shiftParts`、`shockPlume`、`solveLoads`、`sootEquivalentKg`、`sphereInertia`、`splitBody`、`steamRainoutS`
+`registerMaterial`、`rotateInertia`、`runPhysics`、`seismicEnergyJ`、`shearModulusPa`、`shiftParts`、`shockPlume`、`solveLoads`、`sootEquivalentKg`、`sphereInertia`
 
-`stepRigid`、`stepThermal`、`thermalEnergy`、`thermalExposureJm2`、`thermalRadiance`、`thermalRangeM`、`thermalThresholdJm2`、`thrusterForces`、`tidalHeating`、`tidalHeatingAt`
+`splitBody`、`steamRainoutS`、`stepRigid`、`stepThermal`、`thermalEnergy`、`thermalExposureJm2`、`thermalRadiance`、`thermalRangeM`、`thermalThresholdJm2`、`thrusterForces`
 
-`ultimateAt`、`unregisterMaterial`、`updateConnections`、`waterLayerSpeedMs`、`worldPoint`、`wrench`、`yieldAt`
+`tidalHeating`、`tidalHeatingAt`、`ultimateAt`、`unregisterMaterial`、`updateConnections`、`waterLayerSpeedMs`、`worldPoint`、`wrench`、`yieldAt`
 
 **仅类型**
 
@@ -398,21 +1037,21 @@ console.log(entry.outcome, Math.round(crater.finalDiameterM), (sheet.solidifiedS
 
 `CraterTargetName`、`DamageEvent`、`EdgeLoad`、`EjectaDistribution`、`EjectaImpact`、`EjectaOptions`、`EntryAtmosphere`、`EntryImpactor`、`EntryOptions`、`EntryOutcome`
 
-`EntryTrajectory`、`EquilibriumTide`、`EquilibriumTideOptions`、`FieldAllocation`、`FieldModel`、`FieldRequest`、`GraphEdge`、`HingeJoint`、`ImpactAerosolSources`、`ImpactTsunami`
+`EntryTrajectory`、`EquilibriumTide`、`EquilibriumTideFieldPlan`、`EquilibriumTideFieldSource`、`EquilibriumTideOptions`、`FieldAllocation`、`FieldModel`、`FieldRequest`、`GraphEdge`、`HingeJoint`
 
-`JointState`、`LoadEdge`、`LoadNode`、`LoadResult`、`MagmaOceanCooling`、`MagmaOceanOptions`、`MagmaOceanState`、`MassPart`、`MassProperties`、`Material`
+`ImpactAerosolSources`、`ImpactTsunami`、`JointState`、`LoadEdge`、`LoadNode`、`LoadResult`、`MagmaOceanCooling`、`MagmaOceanOptions`、`MagmaOceanState`、`MassPart`
 
-`MaxwellLoveNumber`、`MeltMaterial`、`MeltSheetCooling`、`MeltSheetOptions`、`MeltSheetState`、`OceanHeating`、`OceanVaporization`、`PhysicsBackend`、`PhysicsLayer`、`PlumeBlanket`
+`MassProperties`、`Material`、`MaxwellLoveNumber`、`MeltMaterial`、`MeltSheetCooling`、`MeltSheetOptions`、`MeltSheetState`、`OceanHeating`、`OceanVaporization`、`PhysicsBackend`
 
-`PlumeBlanketOptions`、`PlumeBlanketState`、`PlumeFallback`、`PlumeLanded`、`PlumeLight`、`PlumeMaterial`、`PlumePhase`、`PlumeRange`、`PlumeState`、`PointForce`
+`PhysicsLayer`、`PlumeBlanket`、`PlumeBlanketOptions`、`PlumeBlanketState`、`PlumeFallback`、`PlumeLanded`、`PlumeLight`、`PlumeMaterial`、`PlumePhase`、`PlumeRange`
 
-`PowerLoad`、`PowerResult`、`PowerSource`、`Quat`、`RigidBody`、`RigidMotion`、`RigidWorld`、`ShockPlume`、`ShockPlumeImpact`、`SplitPiece`
+`PlumeState`、`PointForce`、`PowerLoad`、`PowerResult`、`PowerSource`、`Quat`、`RigidBody`、`RigidMotion`、`RigidWorld`、`ShockPlume`
 
-`SteamRainout`、`StepOptions`、`StepResult`、`Sym3`、`ThermalLink`、`ThermalNode`、`ThermalOptions`、`ThermalThreshold`、`Thruster`、`TidalBodyState`
+`ShockPlumeImpact`、`SplitPiece`、`SteamRainout`、`StepOptions`、`StepResult`、`Sym3`、`ThermalLink`、`ThermalNode`、`ThermalOptions`、`ThermalThreshold`
 
-`TidalHeating`、`TidalOrbit`、`TideBody`、`TideRegime`、`TideSource`、`TideVector`、`TrajectoryOptions`、`TrajectorySample`、`TsunamiImpact`、`Vec3`
+`Thruster`、`TidalBodyState`、`TidalHeating`、`TidalOrbit`、`TideBody`、`TideDirection`、`TideRegime`、`TideSource`、`TideVector`、`TrajectoryOptions`
 
-`WaterLayerImpact`
+`TrajectorySample`、`TsunamiImpact`、`Vec3`、`WaterLayerImpact`
 
 </details>
 
@@ -426,13 +1065,17 @@ console.log(entry.outcome, Math.round(crater.finalDiameterM), (sheet.solidifiedS
 
 <!-- exports:start -->
 
+<details><summary>展开 15 个导出名称</summary>
+
 **运行时**
 
-`LOVE_H2`、`ROCHE_FLUID`、`elasticLoveNumbers`、`equilibriumTide`
+`LOVE_H2`、`ROCHE_FLUID`、`compileEquilibriumTideField`、`elasticLoveNumbers`、`equilibriumTide`、`prepareEquilibriumTideFrame`
 
 **仅类型**
 
-`EquilibriumTide`、`EquilibriumTideOptions`、`TideBody`、`TideRegime`、`TideSource`、`TideVector`
+`EquilibriumTide`、`EquilibriumTideFieldPlan`、`EquilibriumTideFieldSource`、`EquilibriumTideOptions`、`TideBody`、`TideDirection`、`TideRegime`、`TideSource`、`TideVector`
+
+</details>
 
 <!-- exports:end -->
 

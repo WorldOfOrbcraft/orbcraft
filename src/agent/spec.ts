@@ -157,7 +157,7 @@ export function agentSpec(topic = 'spec'): AgentData {
       projection: ['equal-earth', 'mercator', 'orthographic', 'equirectangular', 'natural-earth'],
       view: 'longitude, latitude, zoom:0..14 (omit or patch null for auto fit), width and height:64..4096',
       lines: 'profile:offline (default, SVG 8 decimal places, target 0.05°) or realtime (3 decimal places, 1°). Short great-circle arcs. Add a waypoint for antipodes. GeoJSON samples and splits arcs at seams. Original vertices stay in manifest.scene.',
-      limits: '512 points, 256 lines, 20000 line vertices', preview: ['single'], out: Object.keys(mapFiles), png: 'Requires Poppler pdftoppm on PATH. Same label limitations as PDF.', pdf: 'One page in points. Helvetica substitutes unsupported glyphs and reports missingGlyphs.',
+      limits: '512 points, 256 lines, 20000 line vertices', preview: ['single'], out: Object.keys(mapFiles), png: 'Built-in CPU rasterizer. Check export diagnostics for unsupported glyphs.', pdf: 'One page in points. Helvetica substitutes unsupported glyphs and reports missingGlyphs.',
     }
     case 'hex': return {
       kind: 'hex', units: 'integer [column,row], cost on entry',

@@ -217,10 +217,15 @@ export const prepareMap: Prepare = (input, previous) => {
     async write(format, path) {
       const {writeFile} = await import('node:fs/promises')
       if (format === 'svg') return writeFile(path, draw(), {flag: 'wx'})
-      if (format === 'pdf' || format === 'png') {
+      if (format === 'pdf') {
         const {bytes, ...metadata} = await drawPdf()
-        const output = format === 'pdf' ? bytes : await (await import('./mapRaster')).rasterMap(bytes,width,height)
-        await writeFile(path, output, {flag:'wx'})
+        await writeFile(path, bytes, {flag:'wx'})
+        return metadata
+      }
+      if (format === 'png') {
+        const {rasterMap} = await import('./mapRaster')
+        const {bytes, ...metadata} = await rasterMap(viewport, projection, gridGeometry(), lines, visible, labels())
+        await writeFile(path, bytes, {flag:'wx'})
         return metadata
       }
       if (format !== 'geojson') throw new AgentFault('invalid_input', 'map export supports svg, geojson, png and pdf')

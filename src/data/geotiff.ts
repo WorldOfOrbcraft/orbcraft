@@ -3,6 +3,7 @@ import type {GeoTIFF, GeoTIFFImage} from 'geotiff'
 import {defineElevationGrid, type ElevationGrid} from '../core/elevationGrid'
 import {ByteCache, HttpRangeReader, type HttpRange, type HttpRangeReaderOptions} from './cache'
 import type {CogOpenOptions, ElevationSource} from './cogTypes'
+import {tryDecodeTiffStrips} from './tiffStrips'
 // Declared in ./cogTypes so the data barrel's declarations never reach this file's geotiff peer types.
 export type {CogOpenOptions, ElevationSource, GridRequest} from './cogTypes'
 
@@ -140,6 +141,8 @@ export function cogSource(url: string, sample = 0, options: Omit<CogOpenOptions,
   }}
 }
 export async function decodeGeoTiff(buffer: ArrayBuffer, bounds: Bounds): Promise<ElevationGrid> {
+  const strips = tryDecodeTiffStrips(buffer)
+  if (strips) return defineElevationGrid({...strips, bounds})
   const geotiff = await import('geotiff')
   const tiff = await geotiff.fromArrayBuffer(buffer), image = await tiff.getImage(), raster = await image.readRasters({samples: [0], interleave: true})
   const noData = rasterNoData(image, raster)

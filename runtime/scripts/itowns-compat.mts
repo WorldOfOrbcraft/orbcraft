@@ -1,8 +1,6 @@
 #!/usr/bin/env node
 import {randomUUID} from 'node:crypto'
 import {readFile, rename, rm, writeFile} from 'node:fs/promises'
-import {createRequire} from 'node:module'
-import {join} from 'node:path'
 import {dependencyRoot} from './dependency-root.mjs'
 
 async function installedDependency(name: string, parent?: URL) {
@@ -23,27 +21,62 @@ async function exactDependency(name: string, version: string, parent?: URL) {
   return root
 }
 
-type Patch = {oldFileName?: string}
-type PatchTools = {
-  applyPatch: (source: string, patch: Patch) => string | false
-  parsePatch: (source: string) => Patch[]
-  reversePatch: (patch: Patch) => Patch
+type Hunk = {oldStart: number, newStart: number, oldLines: string[], newLines: string[]}
+type Patch = {file: string, hunks: Hunk[]}
+
+// Accept only ordinary same-file unified diffs. Unsupported input must never
+// silently turn into a partial patch.
+function parsePatch(source: string): Patch[] {
+  const lines = source.split('\n')
+  if (lines.at(-1) === '') lines.pop()
+  const patches: Patch[] = []
+  let i = 0
+  const invalid = (): never => {throw Error(`Unsupported patch at line ${i + 1}`)}
+  while (i < lines.length) {
+    if (!lines[i++].startsWith('diff --git ')) invalid()
+    while (i < lines.length && lines[i].startsWith('index ')) i++
+    const old = /^--- a\/(.+)$/.exec(lines[i++] ?? '')
+    const next = /^\+\+\+ b\/(.+)$/.exec(lines[i++] ?? '')
+    if (!old || !next || old[1] !== next[1] || old[1].split('/').some(part => !part || part === '.' || part === '..') || old[1].includes('\\')) invalid()
+    const patch: Patch = {file: old![1], hunks: []}
+    while (i < lines.length && lines[i].startsWith('@@ ')) {
+      const header = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(?:.*)$/.exec(lines[i++]!)
+      if (!header) invalid()
+      const oldCount = Number(header![2] ?? 1), newCount = Number(header![4] ?? 1)
+      const hunk: Hunk = {oldStart: Number(header![1]), newStart: Number(header![3]), oldLines: [], newLines: []}
+      while (i < lines.length && /^[ +\-]/.test(lines[i])) {
+        const line = lines[i++]
+        let text = line.slice(1) + '\n'
+        if (lines[i] === '\\ No newline at end of file') {text = text.slice(0, -1); i++}
+        if (line[0] !== '+') hunk.oldLines.push(text)
+        if (line[0] !== '-') hunk.newLines.push(text)
+      }
+      if (hunk.oldLines.length !== oldCount || hunk.newLines.length !== newCount ||
+          (oldCount > 0 && hunk.oldStart === 0) || (newCount > 0 && hunk.newStart === 0)) invalid()
+      patch.hunks.push(hunk)
+    }
+    if (!patch.hunks.length) invalid()
+    patches.push(patch)
+  }
+  if (!patches.length) invalid()
+  return patches
 }
 
-function loadPatchTools(spec: string): PatchTools {
-  const require = createRequire(join(process.cwd(), 'package.json'))
-  const hint = `Patching ${spec} requires diff. Run npm install -D diff@latest in the host project, then rerun orbcraft-compat.`
-  let tools: Partial<PatchTools>
-  try {
-    tools = require('diff') as Partial<PatchTools>
-  } catch (error) {
-    throw new Error(hint, {cause: error})
+function applyPatch(source: string, patch: Patch, reverse = false): string | false {
+  const lines = source.match(/[^\n]*\n|[^\n]+$/g) ?? []
+  const output: string[] = []
+  let cursor = 0
+  for (const hunk of patch.hunks) {
+    const expected = reverse ? hunk.newLines : hunk.oldLines
+    const replacement = reverse ? hunk.oldLines : hunk.newLines
+    const start = reverse ? hunk.newStart : hunk.oldStart
+    const index = expected.length === 0 ? start : start - 1
+    if (index < cursor || index > lines.length || expected.some((line, n) => lines[index + n] !== line)) return false
+    output.push(...lines.slice(cursor, index), ...replacement)
+    cursor = index + expected.length
   }
-  const {applyPatch, parsePatch, reversePatch} = tools
-  if (typeof applyPatch !== 'function' || typeof parsePatch !== 'function' || typeof reversePatch !== 'function') {
-    throw new Error(hint)
-  }
-  return {applyPatch, parsePatch, reversePatch}
+  output.push(...lines.slice(cursor))
+  return output.join('')
 }
 
 // --help as every orbcraft command takes it (0.20.0, #176): usage on stdout, exit 0; anything else unknown: usage on stderr, exit 2.
@@ -52,7 +85,6 @@ const target = process.argv[2]
 if (['--help', '-h'].includes(target)) {console.log(USAGE); process.exit(0)}
 if (target && !['itowns', 'procedural-planets'].includes(target)) {console.error(USAGE); process.exit(2)}
 const edits: [URL,string][] = []
-let patchTools: PatchTools | undefined
 const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
 for (const [spec, file] of Object.entries(manifest.orbcraftLegacyPatches)) {
   const split = spec.lastIndexOf('@')
@@ -63,13 +95,11 @@ for (const [spec, file] of Object.entries(manifest.orbcraftLegacyPatches)) {
   if (name === '@itowns/geographic' && !parent) continue
   const root = await exactDependency(name, spec.slice(split + 1), parent)
   if (!root) continue
-  const {applyPatch, parsePatch, reversePatch} = patchTools ??= loadPatchTools(spec)
   const patch = await readFile(new URL('../' + file, import.meta.url), 'utf8')
   for (const change of parsePatch(patch)) {
-    if (!change.oldFileName) throw Error("Missing patch filename")
-    const url = new URL(change.oldFileName.slice(2), root)
+    const url = new URL(change.file.split('/').map(encodeURIComponent).join('/'), root)
     const before = await readFile(url, 'utf8')
-    if (applyPatch(before, reversePatch(change)) !== false) continue
+    if (applyPatch(before, change, true) !== false) continue
     const after = applyPatch(before, change)
     if (after === false) throw Error(`Unexpected dependency contents in ${url.href}`)
     edits.push([url, after])

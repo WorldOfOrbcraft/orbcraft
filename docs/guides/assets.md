@@ -90,7 +90,7 @@ function disposePreview() {
 
 开发分支的四个操作共用会话。可先调用 `agentSpec()` 获取紧凑说明，`agentTools` 提供四份工具定义。详见[场景、输出和回退](../headless-agent.md)。
 
-<details><summary>展开 14 个导出名称</summary>
+<details><summary>展开 16 个导出名称</summary>
 
 **运行时**
 
@@ -98,7 +98,7 @@ function disposePreview() {
 
 **仅类型**
 
-`AgentData`、`AgentImage`、`AgentKind`、`AgentOperation`、`AgentOptions`、`AgentPoint`、`AgentPreview`、`AgentResult`、`OrbcraftAgent`
+`AgentData`、`AgentImage`、`AgentKind`、`AgentOperation`、`AgentOptions`、`AgentPoint`、`AgentPreview`、`AgentResult`、`OrbcraftAgent`、`SystemBody`、`SystemScene`
 
 </details>
 

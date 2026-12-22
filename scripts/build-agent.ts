@@ -66,7 +66,7 @@ writeFileSync(join(target, 'README.md'), [
   'The batch example runs in memory. The eval example writes PNG, GLB, height and manifest.json in outputs/ice-31.',
   'Use a fresh name or output root to run the export again. Existing folders are never overwritten.',
   'Connect a client to the mcp command over stdio. Call orbcraft_inspect with {"topic":"spec"} to start.',
-  'Procedural planets and system trajectory visualizations are illustrative. GIF and lossless APNG are built in. MP4, WebM and soundtrack require FFmpeg. Map PNG requires Poppler pdftoppm.',
+  'Procedural planets and system trajectory visualizations are illustrative. GIF and lossless APNG are built in. MP4, WebM and soundtrack require FFmpeg. Map PNG uses the built-in CPU renderer.',
   'The system example exports into systems/transit. Open system.html offline or import system-animated.glb. The WAV is artistic sonification.',
   'See dist/THIRD-PARTY.md for bundled dependency licenses.',
   'Use the prop preset and out ["unity","unreal"] for a Built-in Standard prefab package and a single-level PBR GLB.',

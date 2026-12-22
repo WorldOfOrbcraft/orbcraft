@@ -42,7 +42,7 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
     // The style sheets (0.27.0): `./styles/*` maps to `dist/styles/*`, which `sideEffects: ["*.css"]` keeps when a site imports them.
     expect(pkg.exports['./styles/*']).toBe('./dist/styles/*')
     for (const file of ['tokens', 'base', 'components', 'themes/parchment', 'themes/dark-scientific', 'themes/dark-terrain', 'themes/star-chart', 'themes/print']) await access(join(packageDir, 'dist/styles', file + '.css'))
-    for (const dep of ['react', 'three', 'itowns', '3d-tiles-renderer', 'geotiff', 'd3-geo-projection', 'diff', 'three-globe', 'procedural-planets']) {
+    for (const dep of ['react', 'three', 'itowns', '3d-tiles-renderer', 'geotiff', 'd3-geo-projection', 'diff', 'pmtiles', 'three-globe', 'procedural-planets']) {
       await assert.rejects(access(join(root, 'node_modules', dep)), {code: 'ENOENT'})
     }
     // Every entry is imported below in Node and Bun, each once the host has the peers it needs; a new
@@ -65,7 +65,7 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
       
       'geodesy/earth-lighting',
       
-      'core/random',
+      'core', 'geometry/convex', 'core/random',
       
       'data/image-window',
       
@@ -96,8 +96,8 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
       'agent', 'production', 'production/node', 'production/gpu', 'production/formats', 'production/worker', 'production/cuda',
       'production/run', 'production/sequence', 'production/poster', 'production/print', 'production/snapshot', 'production/gltf-displacement', 'production/recipe-video']
     const extended = ['projections', 'projections/*', 'projections/catalog']
-    const withThree = ['integrations/three-globe-orbcraft', 'three/planet', 'three/stellar', 'three/geometry', 'three/atmosphere', 'three/universe']
-    const withReact = ['react', 'react/hooks', 'react/content', 'react/model', 'react/popup', 'react/ui', 'react/editor', 'react/camera', 'react/shell', 'react/map-ui', 'react/graph', 'three', 'three/react', 'procedural', 'react/a11y']
+    const withThree = ['three', 'procedural', 'integrations/three-globe-orbcraft', 'three/planet', 'three/stellar', 'three/geometry', 'three/atmosphere', 'three/universe']
+    const withReact = ['react', 'react/hooks', 'react/content', 'react/model', 'react/popup', 'react/ui', 'react/editor', 'react/camera', 'react/shell', 'react/map-ui', 'react/graph', 'three/react', 'react/a11y']
     const withTiles = ['integrations/tiles']
     // Vite resolves even lazy chunks before tree shaking. A bare host must be able to use
     // these public entries without pulling in the optional TIFF and 3D Tiles engines.
@@ -305,6 +305,13 @@ test('portable agent works offline without the main package, dependencies or bro
     const example = JSON.parse(execFileSync('node', [cli, 'eval', 'docs/examples/agent-planet.json', '--dir', 'outputs'],
       {cwd, windowsHide: true, encoding: 'utf8', timeout: 10_000}))
     assert.equal(example.ok, true)
+    const map = JSON.parse(execFileSync(process.execPath, [cli, 'eval', '-', '--dir', 'outputs'], {
+      cwd, windowsHide: true, encoding: 'utf8', timeout: 10_000, env: { ...process.env, PATH:'', NODE_PATH:'' },
+      input: JSON.stringify({kind:'map',name:'offline-map',scene:{width:321,height:165,points:[{id:'origin',at:[0,0]}]},out:['png']}),
+    }))
+    assert.equal(map.ok,true)
+    const raster = await readFile(join(cwd,'outputs','offline-map','map.png'))
+    assert.deepEqual([raster.readUInt32BE(16),raster.readUInt32BE(20)],[321,165])
     const folder = join(cwd, 'outputs', 'ice-31')
     assert.deepEqual((await readdir(folder)).sort(), ['height.png', 'manifest.json', 'planet.glb', 'planet.png'])
     const receipt = JSON.parse(await readFile(join(folder, 'manifest.json'), 'utf8'))

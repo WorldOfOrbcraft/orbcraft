@@ -104,7 +104,7 @@ geotiff.js 3.0.5 读大端序文件的浮点预测器数据时会读错。libtif
 
 <!-- exports:end -->
 
-0.28 开发版中，`./data` 的声明文件不再引用 `geotiff` 与 `pmtiles`。未安装这两个 peer 的宿主在严格模式下仍可以从 `./data` 使用 `xyzSource` 等函数。其中 `openCog` 返回结构类型 `CogTiff`，`pmtilesSource` 的 `header()` 返回 `PmtilesHeader`，两者只覆盖常用成员。需要 `GeoTIFF` 或 pmtiles 的完整类型时，从 `./data/geotiff` 或 `./data/pmtiles` 导入，并安装对应 peer。
+`./data` 可在没有可选依赖的宿主中使用。`openCog` 返回结构类型 `CogTiff`。需要完整 `GeoTIFF` 类型时，从 `./data/geotiff` 导入并安装 `geotiff`。两个 PMTiles 入口都使用内置类型。
 
 ```ts
 import { openCog, type CogTiff } from '@dajiaohuang/orbcraft/data'
@@ -144,7 +144,7 @@ const tiff: CogTiff = await openCog(url)
 
 ### `@dajiaohuang/orbcraft/data/pmtiles`
 
-从单文件瓦片归档读取数据。宿主提供 pmtiles，核对归档声明的瓦片类型。`header()` 返回 pmtiles 的 `Header`。`./data` 中的 `PmtilesHeader` 字段相同，但枚举值为数字。
+内置 PMTiles v3 范围读取。支持无压缩和 gzip，最高 z26。Brotli、zstd 和超出资源限制的归档会报错。`header()` 返回 `PmtilesHeader`，枚举值为数字。
 
 **运行时**
 

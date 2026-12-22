@@ -2,7 +2,8 @@
 // Standard parallel 50° (Balthasart, 1935).
 // The scale at the middle of the map for matchZoom (`centreScale`): the map is equal-area, so the root of the product
 // of its two principal scales is 1 at every latitude.
-import {geoCylindricalEqualArea} from 'd3-geo-projection'
+import {cylindricalEqualAreaRaw} from '../cylindricalRaw'
+import {standardParallelProjection} from '../standardParallel'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
 import {registerEntry} from '../../core/projectionRegistry'
 
@@ -13,7 +14,7 @@ const bounds: UnitBounds = [[-2.0193768325, -1.5557238269], [2.0193768325, 1.555
 /** The definition `/projections` holds for 'balthasart' (the same object). */
 export const definition: ProjectionDefinition = {
   id: 'balthasart', name: {en: 'Balthasart (equal-area cylindrical, 50°)', zh: '巴尔塔萨尔等积圆柱（50°）'}, family: 'cylindrical', properties: ['equal-area'],
-  create: () => geoCylindricalEqualArea().parallel(50), camera: 'longitude', centreScale: 1, bounds: () => bounds,
+  create: () => standardParallelProjection(cylindricalEqualAreaRaw, 50, 195.044), camera: 'longitude', centreScale: 1, bounds: () => bounds,
 }
 /**
  * Makes 'balthasart' known to createProjection and the functions that take a ProjectionId; registering twice is harmless.

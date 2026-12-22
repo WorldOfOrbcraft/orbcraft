@@ -48,8 +48,7 @@ export function mediaCatalog() {
   return Object.fromEntries(Object.entries(sources).map(([kind,files])=>[kind,
     Object.entries(files).map(([format,file])=>({
       format,file,mimeType:mediaType(file),
-      requires:kind==='map' && format==='png' ? ['pdftoppm'] :
-        ['mp4','webm','soundtrack'].includes(format) ? ['ffmpeg'] : [],
+      requires:['mp4','webm','soundtrack'].includes(format) ? ['ffmpeg'] : [],
     })),
   ]))
 }

@@ -1,8 +1,8 @@
 import {geometryKernel, segmentHits} from '../native/geometry'
-import earcut from 'earcut'
+import {triangulate} from '../geometry/polygonMesh'
 import type {Position} from '../core/geojson'
 import type {ContentRef, Region, RegionAssignment, RegionLayer} from './types'
-import {EdgeTable, groupBy, sharedRingIndex, openLength, openRing, polygonsOf, SegmentGrid, type Ring, type RingIndex} from './kernel'
+import {EdgeTable, groupBy, sharedRingIndex, openLength, polygonsOf, SegmentGrid, type Ring, type RingIndex} from './kernel'
 import {pointInRings, ringArea, scanlinePoint} from '../geometry/planar'
 
 /**
@@ -92,21 +92,25 @@ export function regionAdjacency(layer: RegionLayer, options: TopologyOptions = {
   return adjacencyOf(layer, edgeUses(layer, sharedRingIndex([layer], options.tolerance ?? 1e-9), canon), canon)
 }
 
-function cross(o: Position, a: Position, b: Position) {return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])}
 /** A point strictly inside a polygon: centroid of its largest triangle. */
 export function interiorPoint(polygon: Ring[]): Position | null {
-  const flat: number[] = [], holes: number[] = []
-  for (const raw of polygon) {
-    const ring = openRing(raw)
-    if (flat.length) holes.push(flat.length / 2)
-    for (const p of ring) flat.push(p[0], p[1])
+  let count = 0
+  for (const ring of polygon) count += openLength(ring)
+  const flat = new Array<number>(2 * count), holes: number[] = []
+  let cursor = 0
+  for (const ring of polygon) {
+    if (cursor) holes.push(cursor / 2)
+    for (let i = 0, n = openLength(ring); i < n; i++) {
+      flat[cursor++] = ring[i][0]
+      flat[cursor++] = ring[i][1]
+    }
   }
-  const tris = earcut(flat, holes)
+  const tris = triangulate(flat, holes)
   let best: Position | null = null, area = 0
   for (let i = 0; i < tris.length; i += 3) {
-    const [a, b, c] = [tris[i], tris[i + 1], tris[i + 2]].map(k => [flat[2 * k], flat[2 * k + 1]])
-    const s = Math.abs(cross(a, b, c))
-    if (s > area) {area = s; best = [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3]}
+    const a = 2 * tris[i], b = 2 * tris[i + 1], c = 2 * tris[i + 2]
+    const s = Math.abs((flat[b] - flat[a]) * (flat[c + 1] - flat[a + 1]) - (flat[b + 1] - flat[a + 1]) * (flat[c] - flat[a]))
+    if (s > area) {area = s; best = [(flat[a] + flat[b] + flat[c]) / 3, (flat[a + 1] + flat[b + 1] + flat[c + 1]) / 3]}
   }
   return best
 }

@@ -37,7 +37,7 @@ rtk proxy node artifacts/agent/scripts/agent.mjs run atlas.json --dir ./runs --f
 
 把 `artifacts/orbcraft-agent.tgz` 解到新目录，在解出的 `package` 目录运行 `node scripts/agent.mjs spec planet`。
 保留 `dist` 下的分块和 `production-worker.js`。无需运行包管理器，无需浏览器。测试环境为 Node 24 和 Bun 1.4.4。
-程序化行星为示意数据。行星与多天体的 GIF 和无损 APNG 由内置编码器生成。MP4、WebM 和带声轨的 MP4 要求本机 PATH 提供 FFmpeg。地图 PNG 另需 Poppler 的 `pdftoppm`。
+程序化行星为示意数据。行星与多天体的 GIF 和无损 APNG 由内置编码器生成。MP4、WebM 和带声轨的 MP4 要求本机 PATH 提供 FFmpeg。地图 PNG 使用内置 CPU 光栅器，按 Unicode 码点绘制，字形取决于本机 TrueType 字体。检查 `missingGlyphs` 确认缺字数。暂不支持复杂文字塑形、双向排版和彩色字形。
 
 | 用法 | 命令 | 约定 |
 | --- | --- | --- |

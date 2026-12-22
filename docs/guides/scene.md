@@ -120,17 +120,17 @@ const dispose = mountModules({scene, camera, renderer, beforeRender, invalidate}
 
 <!-- exports:start -->
 
-<details><summary>展开 58 个导出名称</summary>
+<details><summary>展开 56 个导出名称</summary>
 
 **运行时**
 
-`EARTH_ATMOSPHERE`、`EARTH_ATMOSPHERE_FULL`、`GLINT_WIND_MS`、`POINT_LIGHT_CAPACITY`、`PlanetObject`、`SHOULDER_TONE_MAPPING`、`ThreeCanvas`、`addPointFlux`、`addPointIrradiance`、`applyCamera`
+`EARTH_ATMOSPHERE`、`EARTH_ATMOSPHERE_FULL`、`GLINT_WIND_MS`、`POINT_LIGHT_CAPACITY`、`PlanetObject`、`SHOULDER_TONE_MAPPING`、`addPointFlux`、`addPointIrradiance`、`applyCamera`、`atmosphereTable`
 
-`atmosphereTable`、`atmosphereTableAsync`、`atmosphereTableReady`、`atmosphereTableTiming`、`coxMunkAlpha`、`createAtmosphere`、`createEclipseField`、`createLocalModel`、`createPlanetRings`、`createPointLights`
+`atmosphereTableAsync`、`atmosphereTableReady`、`atmosphereTableTiming`、`coxMunkAlpha`、`createAtmosphere`、`createEclipseField`、`createLocalModel`、`createPlanetRings`、`createPointLights`、`createStellarObject`
 
-`createStellarObject`、`createSurfaceProjector`、`eclipseVisibility`、`equilibriumElongation`、`positionLonLat`、`projectSurfacePoint`、`prolateTide`、`setMaterialToneMapping`、`shoulderToneMap`、`shoulderToneMappingGLSL`
+`createSurfaceProjector`、`eclipseVisibility`、`equilibriumElongation`、`positionLonLat`、`projectSurfacePoint`、`prolateTide`、`setMaterialToneMapping`、`shoulderToneMap`、`shoulderToneMappingGLSL`、`tidalFrame`
 
-`tidalFrame`、`unitPosition`、`useShoulderToneMapping`
+`unitPosition`、`useShoulderToneMapping`
 
 **仅类型**
 
@@ -138,7 +138,7 @@ const dispose = mountModules({scene, camera, renderer, beforeRender, invalidate}
 
 `PointLightOptions`、`PointLightSource`、`RingProfile`、`ShoulderToneMapping`、`StellarObjectRecipe`、`SurfaceImageSource`、`SurfaceOcclusion`、`SurfacePointOptions`、`SurfaceProjector`、`SurfaceProjectorOptions`
 
-`SurfaceScreenPoint`、`SurfaceTerrainStyle`、`SurfaceViewport`、`ThreeCanvasProps`、`TidalFigure`
+`SurfaceScreenPoint`、`SurfaceTerrainStyle`、`SurfaceViewport`、`TidalFigure`
 
 </details>
 

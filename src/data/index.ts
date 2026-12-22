@@ -2,8 +2,8 @@ import type {Bounds} from '../core/types'
 import {pmtilesSource as openPmtilesSource} from './pmtiles'
 import type {CogOpenOptions, CogTiff, ElevationSource, PmtilesSource} from './cogTypes'
 
-// The barrel's declarations use structural types, so a host without the optional geotiff or pmtiles peers still
-// type-checks `./data`. `./data/geotiff` and `./data/pmtiles` keep the peers' complete types.
+// The barrel's declarations use structural types, so a host without the optional geotiff peer still
+// type-checks `./data`. `./data/geotiff` keeps the peer type.
 export type {
   CogImage, CogOpenOptions, CogRaster, CogRasterBands, CogReadOptions, CogScalarTag, CogVectorTag, CogFileDirectory, CogTiePoint, CogTiff, CogTypedArray, ElevationSource, GridRequest,
   PmtilesHeader, PmtilesSource, PmtilesTile,

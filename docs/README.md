@@ -112,6 +112,16 @@
 
 [`./simulation/solvers`](guides/world.md#simulation-solvers) · [`./physics`](guides/world.md#physics) · [`./physics/tide`](guides/world.md#physics-tide) · [`./physics/radiative-cooling`](guides/world.md#physics-radiative-cooling) · [`./physics/shock-plume`](guides/world.md#physics-shock-plume) · [`./physics/entry`](guides/world.md#physics-entry) · [`./physics/blast`](guides/world.md#physics-blast) · [`./physics/crater`](guides/world.md#physics-crater) · [`./physics/ejecta`](guides/world.md#physics-ejecta) · [`./physics/thermal-evolution`](guides/world.md#physics-thermal-evolution) · [`./physics/tidal-heating`](guides/world.md#physics-tidal-heating) · [`./physics/impact-ocean`](guides/world.md#physics-impact-ocean) · [`./physics/seismic`](guides/world.md#physics-seismic) · [`./physics/aerosols`](guides/world.md#physics-aerosols) · [`./physics/energy-balance`](guides/world.md#physics-energy-balance) · [`./simulation/impact-climate`](guides/world.md#simulation-impact-climate)
 
+[`./core`](guides/world.md#core) · [`./geometry/convex`](guides/world.md#geometry-convex) · [`./execution-profile`](guides/world.md#execution-profile) · [`./simulation/kepler`](guides/world.md#simulation-kepler)
+
+[`./simulation/precise-waves`](guides/world.md#simulation-precise-waves) · [`./simulation/planet-climate`](guides/world.md#simulation-planet-climate) · [`./physics/relativity`](guides/world.md#physics-relativity) · [`./physics/impact`](guides/world.md#physics-impact)
+
+[`./physics/impact-continuum`](guides/world.md#physics-impact-continuum) · [`./physics/offline-impact`](guides/world.md#physics-offline-impact) · [`./physics/impact-fluid`](guides/world.md#physics-impact-fluid) · [`./physics/impact-heat`](guides/world.md#physics-impact-heat)
+
+[`./physics/impact-stress`](guides/world.md#physics-impact-stress) · [`./physics/voxel-impact`](guides/world.md#physics-voxel-impact) · [`./physics/debris-contacts`](guides/world.md#physics-debris-contacts) · [`./simulation/shock-field`](guides/world.md#simulation-shock-field)
+
+[`./simulation/impact-tracks`](guides/world.md#simulation-impact-tracks) · [`./simulation/impact-replay`](guides/world.md#simulation-impact-replay) · [`./simulation/impact-mix`](guides/world.md#simulation-impact-mix)
+
 [`./editor/history`](guides/world.md#editor-history) · [`./core/random`](guides/world.md#core-random) · [`./editor/model`](guides/world.md#editor-model)
 
 ### [太阳系、轨道与碰撞](guides/dynamics.md)

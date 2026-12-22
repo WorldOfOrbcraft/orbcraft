@@ -84,6 +84,14 @@
       "types": "./dist/types/geodesy/earthLighting.d.ts",
       "import": "./dist/geodesy-earth-lighting.js"
     },
+    "./geometry/convex": {
+      "types": "./dist/types/geometry/triangulate.d.ts",
+      "import": "./dist/geometry-triangulate.js"
+    },
+    "./core": {
+      "types": "./dist/types/core/standalone.d.ts",
+      "import": "./dist/core-standalone.js"
+    },
     "./core/random": {
       "types": "./dist/types/core/random.d.ts",
       "import": "./dist/core-random.js"
@@ -1103,11 +1111,9 @@
     "@types/three": "*",
     "cesium": "*",
     "d3-geo-projection": "*",
-    "diff": "*",
     "geotiff": "*",
     "itowns": "*",
     "maplibre-gl": "*",
-    "pmtiles": "*",
     "react": "*",
     "three": "*"
   },
@@ -1127,9 +1133,6 @@
     "d3-geo-projection": {
       "optional": true
     },
-    "diff": {
-      "optional": true
-    },
     "geotiff": {
       "optional": true
     },
@@ -1137,9 +1140,6 @@
       "optional": true
     },
     "maplibre-gl": {
-      "optional": true
-    },
-    "pmtiles": {
       "optional": true
     },
     "react": {
@@ -1160,7 +1160,6 @@
     "@types/three": "latest",
     "@vitejs/plugin-react": "latest",
     "d3-geo-projection": "latest",
-    "diff": "latest",
     "geotiff": "latest",
     "pbf": "latest",
     "pmtiles": "latest",

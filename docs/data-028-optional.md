@@ -1,5 +1,7 @@
 # 0.28 数据入口的可选 peer 类型
 
+> 本页记录 0.28 的行为。当前 `./data/pmtiles` 已内置 v3 读取器，`header()` 返回 `PmtilesHeader`。当前依赖边界见[集成契约](integration-contract.md)。
+
 `./data` 的声明文件不再引用 `geotiff` 与 `pmtiles`。未安装这两个 peer 的宿主在严格模式（不开 `skipLibCheck`）下，可以从 `./data` 使用 `xyzSource` 等 API。
 
 ## 约定

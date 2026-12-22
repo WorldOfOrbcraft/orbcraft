@@ -118,7 +118,7 @@ describe('a d3 chunk over the default is copied by one plugin with a limit per c
 const app = `import {createProjection} from '${entryFile('.')}'
 export const first = createProjection('equal-earth', {longitude: 0, latitude: 0, zoom: 0}, {width: 800, height: 400})
 export const maps = {
-  'eckert-4': () => import('${entryFile('eckert-4')}'),
+  'august': () => import('${entryFile('august')}'),
   robinson: () => import('${entryFile('robinson')}'),
   aitoff: () => import('${entryFile('aitoff')}'),
 }
