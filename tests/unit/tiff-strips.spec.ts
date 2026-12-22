@@ -1,4 +1,5 @@
 import {expect, test} from 'bun:test'
+import {deflateSync, gzipSync} from 'node:zlib'
 import {fromArrayBuffer, writeArrayBuffer} from 'geotiff'
 import type {Bounds} from '../../src/core/types'
 import {decodeGeoTiff} from '../../src/data/geotiff'
@@ -54,6 +55,20 @@ function striped(little: boolean, signed: boolean) {
   return buffer
 }
 
+function deflateStrips(buffer: ArrayBuffer, little: boolean, compression: number, encode = deflateSync) {
+  const view = new DataView(buffer)
+  view.setUint16(18 + 12 * 3, compression, little)
+  for (let strip = 0; strip < 2; strip++) {
+    const offset = view.getUint16(18 + 12 * 5 + strip * 2, little)
+    const countField = 18 + 12 * 9 + strip * 2
+    const raw = new Uint8Array(buffer, offset, view.getUint16(countField, little))
+    const encoded = encode(raw)
+    new Uint8Array(buffer, offset, encoded.byteLength).set(encoded)
+    view.setUint16(countField, encoded.byteLength, little)
+  }
+  return buffer
+}
+
 test('matches the peer on a georeferenced float32 writer fixture', async () => {
   const buffer = writeArrayBuffer(Float32Array.of(0.1, -4.25, Infinity, NaN, -0, 18.5), {
     width: 3, height: 2, GDAL_NODATA: '0.1\0', GeographicTypeGeoKey: 4326,
@@ -61,7 +76,7 @@ test('matches the peer on a georeferenced float32 writer fixture', async () => {
   } as never)
   const expected = await reference(buffer)
   expect(expected.values).toEqual([NaN, -4.25, NaN, NaN, -0, 18.5])
-  expect(Array.from(tryDecodeTiffStrips(buffer)!.values)).toEqual(expected.values)
+  expect(Array.from((await tryDecodeTiffStrips(buffer))!.values)).toEqual(expected.values)
   const grid = await decodeGeoTiff(buffer, bounds)
   expect({...grid, values: Array.from(grid.values)}).toEqual(expected)
   expect(grid.bounds).toBe(bounds)
@@ -74,7 +89,7 @@ for (const little of [true, false]) {
     test(`matches the peer across strips (${little ? 'little' : 'big'} endian, ${signed ? 'int16' : 'uint32'})`, async () => {
       const buffer = striped(little, signed)
       const expected = await reference(buffer)
-      expect(Array.from(tryDecodeTiffStrips(buffer)!.values)).toEqual(expected.values)
+      expect(Array.from((await tryDecodeTiffStrips(buffer))!.values)).toEqual(expected.values)
       const grid = await decodeGeoTiff(buffer, bounds)
       expect({...grid, values: Array.from(grid.values)}).toEqual(expected)
       if (!signed) expect(expected.values.slice(0, 3)).toEqual([16777216, NaN, 0])
@@ -82,36 +97,83 @@ for (const little of [true, false]) {
   }
 }
 
-test('uses the peer for a valid layout outside the fast path', async () => {
-  const buffer = striped(true, true)
-  new DataView(buffer).setUint16(10 + 12 * 6 + 8, 4, true) // Explicit bottom-left orientation.
-  expect(tryDecodeTiffStrips(buffer)).toBeUndefined()
+for (const compression of [8, 32946]) {
+  test(`decodes TIFF Deflate ${compression} with a partial last strip`, async () => {
+    const little = compression === 8
+    const buffer = deflateStrips(striped(little, little), little, compression)
+    const expected = await reference(buffer)
+    const strips = await tryDecodeTiffStrips(buffer)
+    expect({...strips, bounds, values: Array.from(strips!.values)}).toEqual(expected)
+    const grid = await decodeGeoTiff(buffer, bounds)
+    expect({...grid, values: Array.from(grid.values)}).toEqual(expected)
+  })
+}
+
+test('decodes a gzip-wrapped Deflate strip internally', async () => {
+  const buffer = deflateStrips(striped(true, true), true, 8, gzipSync)
+  expect(await tryDecodeTiffStrips(buffer)).toBeDefined()
   const grid = await decodeGeoTiff(buffer, bounds)
   expect({...grid, values: Array.from(grid.values)}).toEqual(await reference(buffer))
 })
 
-test('uses the peer for compressed tiles and BigTIFF', async () => {
+test('declines corrupt Deflate and strips whose inflated size disagrees with the layout', async () => {
+  const good = deflateStrips(striped(true, true), true, 8)
+  const corrupt = good.slice(0)
+  new Uint8Array(corrupt)[301] = 0
+  expect(await tryDecodeTiffStrips(corrupt)).toBeUndefined()
+
+  for (const length of [11, 13]) {
+    const wrongSize = good.slice(0)
+    const encoded = deflateSync(new Uint8Array(length))
+    new Uint8Array(wrongSize, 301, encoded.byteLength).set(encoded)
+    new DataView(wrongSize).setUint16(18 + 12 * 9, encoded.byteLength, true)
+    expect(await tryDecodeTiffStrips(wrongSize)).toBeUndefined()
+  }
+})
+
+test('preserves raw orientation outside the strip fast path', async () => {
+  const buffer = striped(true, true)
+  new DataView(buffer).setUint16(10 + 12 * 6 + 8, 4, true) // Explicit bottom-left orientation.
+  expect(await tryDecodeTiffStrips(buffer)).toBeUndefined()
+  const grid = await decodeGeoTiff(buffer, bounds)
+  expect({...grid, values: Array.from(grid.values)}).toEqual(await reference(buffer))
+})
+
+test('matches peer values for compressed tiles and BigTIFF', async () => {
   for (const file of ['cog-int16-deflate.tif', 'bigtiff-uint16-packbits.tif']) {
     const buffer = await Bun.file(new URL(`../fixtures/terrain-formats/${file}`, import.meta.url)).arrayBuffer()
-    expect(tryDecodeTiffStrips(buffer)).toBeUndefined()
+    expect(await tryDecodeTiffStrips(buffer)).toBeUndefined()
     const grid = await decodeGeoTiff(buffer, bounds)
     expect({...grid, values: Array.from(grid.values)}).toEqual(await reference(buffer))
   }
 })
 
-test('declines truncated strip data, unsupported encodings and inconsistent strip tables', () => {
+test('declines truncated strip data, unsupported encodings and inconsistent strip tables', async () => {
   const buffer = striped(true, true)
-  expect(tryDecodeTiffStrips(buffer.slice(0, 352))).toBeUndefined()
-  expect(tryDecodeTiffStrips(buffer.slice(0, 15))).toBeUndefined()
+  expect(await tryDecodeTiffStrips(buffer.slice(0, 352))).toBeUndefined()
+  expect(await tryDecodeTiffStrips(buffer.slice(0, 15))).toBeUndefined()
   const view = new DataView(buffer)
   view.setUint16(18 + 12 * 3, 5, true) // LZW
-  expect(tryDecodeTiffStrips(buffer)).toBeUndefined()
+  expect(await tryDecodeTiffStrips(buffer)).toBeUndefined()
   view.setUint16(18 + 12 * 3, 1, true)
   view.setUint16(20 + 12 * 5, 419, true) // Last strip extends past the end of the file.
-  expect(tryDecodeTiffStrips(buffer)).toBeUndefined()
+  expect(await tryDecodeTiffStrips(buffer)).toBeUndefined()
   view.setUint16(20 + 12 * 5, 349, true)
   view.setUint16(18 + 12 * 9, 10, true) // Truncated first strip byte count.
-  expect(tryDecodeTiffStrips(buffer)).toBeUndefined()
+  expect(await tryDecodeTiffStrips(buffer)).toBeUndefined()
   view.setUint16(2, 43, true) // BigTIFF
-  expect(tryDecodeTiffStrips(buffer)).toBeUndefined()
+  expect(await tryDecodeTiffStrips(buffer)).toBeUndefined()
+})
+
+test('window decoder distinguishes adjacent uint32 values before nodata conversion', async () => {
+  const buffer = striped(true, false)
+  new DataView(buffer).setUint16(10 + 12 * 6 + 8, 4, true)
+  expect(await tryDecodeTiffStrips(buffer)).toBeUndefined()
+  const {tryPages} = await import('../../src/data/rasterPages')
+  const pages = await tryPages(buffer)
+  const page = await pages!.getImage()
+  const values = await page.readRasters({window:[0,0,3,1], samples:[0], interleave:true})
+  expect(Array.from(values)).toEqual([16777216,16777217,0])
+  const grid = await decodeGeoTiff(buffer, bounds)
+  expect(Array.from(grid.values.slice(0,3))).toEqual([16777216,NaN,0])
 })

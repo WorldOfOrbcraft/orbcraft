@@ -122,6 +122,27 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
         "import {wrapLongitude} from '@dajiaohuang/orbcraft'; if (wrapLongitude(190) !== -170) throw Error('longitude')"], {cwd: root})
       execFileSync(runtime === 'bun' ? process.execPath : runtime, ['-e', `
         import assert from 'node:assert/strict'
+        import {readFileSync} from 'node:fs'
+        import {decodeGeoTiff,cogSource} from '@dajiaohuang/orbcraft/data'
+        import {createReliefWindow} from '@dajiaohuang/orbcraft/data/relief-window'
+        const fixture = name => Uint8Array.from(readFileSync(${JSON.stringify(join(process.cwd(),'tests/fixtures/terrain-formats'))} + '/' + name + '.tif'))
+        for (const [name, first] of [['cog-int16-deflate',700], ['bigtiff-uint16-packbits',30000], ['cog-float32-lzw-be',-17.125]]) {
+          const decoded = await decodeGeoTiff(fixture(name).buffer,[0,0,1,1])
+          assert.equal(decoded.values[0],first)
+        }
+        const bytes = fixture('cog-int16-deflate')
+        const range = {fetch: async (_,options) => {
+          const [start,end] = new Headers(options.headers).get('range').slice(6).split('-').map(Number)
+          const last = Math.min(end,bytes.length-1)
+          return new Response(bytes.slice(start,last+1),{status:206, headers:{'content-range':'bytes '+start+'-'+last+'/'+bytes.length}})
+        }}
+        const url = 'https://example.test/sample.tif'
+        const sampled = await cogSource(url,0,{range}).read({bounds:[10.05,42.15,10.25,42.35],width:3,height:3})
+        assert.deepEqual([...sampled.values.slice(0,3)],[700,737,774])
+        const relief = createReliefWindow({layers:[{id:'a',source:'fixture',datum:'test',range,
+          tiles:()=>[{url,bounds:[10,40,14,42.4]}]}]})
+        const window = await relief.load([10,42.1,10.3,42.4],3,3)
+        assert.deepEqual([...window.values.slice(0,3)],[700,737,774])
         import {diffuseTerrain} from '@dajiaohuang/orbcraft/simulation'
         const grid = {width: 2, height: 2, bounds: [-1,-1,1,1], values: Float32Array.of(8,0,0,0)}
         assert.deepEqual([...diffuseTerrain(grid, 1, .25).values], [4,2,2,0])

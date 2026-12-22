@@ -1,5 +1,5 @@
 // Hammer alone: the entry `@dajiaohuang/orbcraft/projections/hammer`.
-import {geoHammer} from 'd3-geo-projection'
+import {hammerProjection} from '../hammer'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
 import {registerEntry} from '../../core/projectionRegistry'
 
@@ -10,7 +10,7 @@ const bounds: UnitBounds = [[-2.8284271248, -1.4142135624], [2.8284271248, 1.414
 /** The definition `/projections` holds for 'hammer' (the same object). */
 export const definition: ProjectionDefinition = {
   id: 'hammer', name: {en: 'Hammer', zh: '哈默'}, family: 'miscellaneous', properties: ['equal-area'],
-  create: geoHammer, camera: 'rotate', centreScale: 1, bounds: () => bounds,
+  create: hammerProjection, camera: 'rotate', centreScale: 1, bounds: () => bounds,
 }
 /**
  * Makes 'hammer' known to createProjection and the functions that take a ProjectionId; registering twice is harmless.

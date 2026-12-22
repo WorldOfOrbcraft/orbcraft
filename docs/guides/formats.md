@@ -37,7 +37,7 @@ console.log(decodeHydroPlanes(payload, 2, {spillPlane: 'excess', nodata: -32768,
 应得到 `heights: [10, -5]` 和 `spill: [10, 0]`。载荷是小端 Int16，先放高程再放水位，示例在小端机器上构造它。清单把水位平面写成绝对值还是超出高程的量，读错会得到看似合理的错误水位，所以清单自相矛盾时 `parseHydroManifest` 抛出 `HydroManifestError`。
 
 - **水位瓦片**。`createHydroTiles({baseUrl})` 读取全球、像元居中、`宽 = 2 × 高` 的瓦片目录，`window([west, south, east, north], signal)` 返回原生像元的高程与水位窗口，没有重采样。默认单边最多 28°。同步的 `sample(lon, lat)` 只读已缓存的瓦片或概览，没有时返回 `undefined`。跨日界线时东边界可以大于 180。窗口整体失败则整体拒绝，不返回部分数据。瓦片只检查大小与结构，哈希要在构建或部署时核对。水位含义见[海水连通](../ocean-spill.md)，读取器的格式、重试和内存见[水位瓦片](../hydro-tiles.md)。
-- **地形窗口**。`createReliefWindow({layers})` 把基底到顶层的 COG 或 GeoTIFF 图层合成一个小窗口。每个像元取包含其中心的源样本，不插值。默认最多 3° 和 1024 格。404 与 410 视为该瓦片不存在，其他失败进入 `failures`，缺值为 `NaN`，离线时返回空窗口而不是抛出。需要可选的 `geotiff` 依赖。边界、回退与服务器范围头见[地形窗口](../relief-window.md)。
+- **地形窗口**。`createReliefWindow({layers})` 把基底到顶层的 COG 或 GeoTIFF 图层合成一个小窗口。每个像元取包含其中心的源样本，不插值。默认最多 3° 和 1024 格。404 与 410 视为该瓦片不存在，其他失败进入 `failures`，缺值为 `NaN`，离线时返回空窗口而不是抛出。内置读取器优先，超出支持范围时可回退到 `geotiff`。边界、回退与服务器范围头见[地形窗口](../relief-window.md)。
 - **影像窗口**。`planImageWindow` 不联网，只算出用哪一层和哪些瓦片。
 
 ```ts
@@ -128,7 +128,9 @@ const tiff: CogTiff = await openCog(url)
 
 ### `@dajiaohuang/orbcraft/data/geotiff`
 
-解码完整 GeoTIFF 或按窗口读取 COG。需要 geotiff，远端读取还取决于服务器的范围响应。`./data` 中的 `openCog` 返回的 `CogTiff` 不含 `readRasters` 的 `pool` 选项等 GeoTIFF 独有成员，需要时从本入口调用。
+从 `./data` 调用 `decodeGeoTiff` 和 `cogSource` 时，常见 TIFF 和 BigTIFF 优先使用内置读取器。支持无压缩、Deflate、LZW 和 PackBits。远端读取要求服务器支持范围请求。原始采样值按调用者提供的范围解释，未应用高程单位转换。若需要按元数据换算成米，请使用 `./data/cog` 的 `cogElevationSource`。
+
+`openCog` 显式返回第三方对象，两个入口调用它都需要安装 `geotiff`。指定 `cogSource` 的 `blockSize` 或 `cacheSize` 会使用第三方缓存。内置读取器不支持的编码也可回退到该包。本入口的完整类型依赖该包，未安装时请使用 `./data`。
 
 `openCog(url: string, { range, blockSize, cacheSize, signal }?: CogOpenOptions): Promise<GeoTIFF>`
 
@@ -290,7 +292,7 @@ const tiff: CogTiff = await openCog(url)
 
 ### `@dajiaohuang/orbcraft/data/relief-window`
 
-把多层 COG 或 GeoTIFF 合成小窗口，记录每个像元来自哪一层及其垂直基准。需要可选的 `geotiff` 依赖，离线时返回空窗口并列出失败。
+把多层 COG 或 GeoTIFF 合成小窗口，记录每个像元来自哪一层及其垂直基准。内置读取器优先，超出支持范围时可回退到 `geotiff`，离线时返回空窗口并列出失败。
 
 `createReliefWindow(options: ReliefWindowOptions): ReliefWindow`
 

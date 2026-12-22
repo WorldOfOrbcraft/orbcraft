@@ -40,9 +40,9 @@ test('light imports leave the code they do not use (rolldown)', async () => {
   const steps = await bundle('./perf/steps', ['DEFAULT_INTERACTIONS'])
   expect(steps).not.toContain('dispatchTouchEvent')
   expect(await bundle('./perf/steps', ['runInteractionStep'])).toContain('dispatchTouchEvent')
-  // The default canvas style is a pure call and the graticules are made on first draw.
-  expect(await bundle('./canvas', ['pickVector'])).not.toContain('geoGraticule10')
-  expect(await bundle('./canvas', ['drawVectors'])).toContain('geoGraticule10')
+  // The default canvas style is a pure call and only drawing needs the grid with its 89.999999 degree pole offset.
+  expect(await bundle('./canvas', ['pickVector'])).not.toMatch(/89\.999999|90\s*-\s*1e-6/)
+  expect(await bundle('./canvas', ['drawVectors'])).toMatch(/89\.999999|90\s*-\s*1e-6/)
   // `class PlanetObject extends THREE.Group` left a read of `Group` in every bundle of the module.
   const three = await bundle('./three', ['unitPosition', 'positionLonLat'])
   expect(three).not.toMatch(/\.Group\b/)

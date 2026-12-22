@@ -11,7 +11,7 @@ import {syncAirDefines} from './airDefines'
 import {threeRealismHeader, threeRealismUniforms, createThreeRealism, THREE_DECK_SHADOW, THREE_DECK_TOP, THREE_OCEAN, type ThreeRealismFlags} from './realism'
 import {gridEditRuns, type ElevationGrid, type GridRun} from '../core/elevationGrid'
 import type {ImageryGrid, SurfaceLayer} from '../core/scene'
-import {elevationPalette, scalarPaletteTable, type ElevationPalette, type PaletteColor} from '../terrain/palette'
+import {elevationPalette, scalarPaletteTable, type ElevationPalette, type PaletteColor} from '../terrain/paletteColors'
 import {RELIEF_HILLSHADE, type HillshadeStyle} from '../terrain/hillshade'
 import {createSurfaceImageSlot, surfaceImageGLSL, type SurfaceImageSource} from './surfaceImage'
 /** Most elevation palette stops the GPU terrain accepts. */

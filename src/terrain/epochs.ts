@@ -8,7 +8,7 @@ import {decodeInt16Grid} from '../core/elevationGrid'
 import {hasWasm, preferKernel, type KernelLoadOptions} from '../native/compute'
 import type {EpochPaintJob} from '../native/epoch'
 import {DETAIL_HILLSHADE, packHillshade} from './hillshade'
-import {detailIcePalette, detailLandPalette, detailOceanPalette, packElevationPalette} from './palette'
+import {detailIcePalette, detailLandPalette, detailOceanPalette, packElevationPalette} from './paletteColors'
 import type {TerrainBackend} from './render'
 
 /** Model snapshots on a seam-inclusive, north-first grid. Values are surface metres

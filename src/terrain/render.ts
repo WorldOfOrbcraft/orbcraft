@@ -7,7 +7,7 @@ import type {Camera, Planet, ProjectionId, Viewport} from '../core/types'
 import {prepareKernel} from '../native/kernels'
 import {hasWasm} from '../native/compute'
 import {sampleElevation, type ElevationGrid} from '../core/elevationGrid'
-import {writeShadedElevationColor, elevationPalette, packElevationPalette, type ElevationPalette} from './palette'
+import {writeShadedElevationColor, elevationPalette, packElevationPalette, type ElevationPalette} from './paletteColors'
 import {hillshadeFactor, packHillshade, RELIEF_HILLSHADE, type HillshadeStyle} from './hillshade'
 export interface TerrainStyle {
   seaLevelM: number; exaggeration: number; hillshade: boolean

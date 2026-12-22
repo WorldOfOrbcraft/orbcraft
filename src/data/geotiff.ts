@@ -1,3 +1,4 @@
+import type {NativePage} from './rasterPages'
 import type {Bounds} from '../core/types'
 import type {GeoTIFF, GeoTIFFImage} from 'geotiff'
 import {defineElevationGrid, type ElevationGrid} from '../core/elevationGrid'
@@ -53,14 +54,15 @@ export async function openCog(url: string, {range, blockSize, cacheSize, signal}
   return tiff.fromCustomClient(new RangeClient(url, range), sourceOptions, signal)
 }
 
-async function rasterTransform(image: GeoTIFFImage) {
+async function rasterTransform(image: GeoTIFFImage | NativePage) {
   const matrix = image.getFileDirectory().getValue('ModelTransformation')
-  if (matrix) return [matrix[0], matrix[1], matrix[3], matrix[4], matrix[5], matrix[7]]
+  if (matrix && typeof matrix !== 'number') return [matrix[0], matrix[1], matrix[3], matrix[4], matrix[5], matrix[7]]
+  if (!('getTiePoints' in image)) throw Error('Missing GeoTIFF transform')
   const [dx, dy] = image.getResolution(), [tie] = await image.getTiePoints()
   return [dx, 0, tie.x - tie.i * dx, 0, dy, tie.y - tie.j * dy]
 }
 
-function rasterNoData(image: GeoTIFFImage, raster: ArrayLike<number>, inherited: number | null = null) {
+function rasterNoData(image: GeoTIFFImage | NativePage, raster: ArrayLike<number>, inherited: number | null = null) {
   const noData = image.getGDALNoData() ?? inherited
   return noData !== null && raster instanceof Float32Array ? Math.fround(noData) : noData
 }
@@ -82,7 +84,9 @@ export function cogSource(url: string, sample = 0, options: Omit<CogOpenOptions,
     const grid = defineElevationGrid({bounds, width, height, values})
     const [west, south, east, north] = bounds
     const lonStep = (east - west) / (width - 1), latStep = (north - south) / (height - 1)
-    const tiff = await openCog(url, {...openOptions, signal})
+    const native = options.blockSize === undefined && options.cacheSize === undefined
+      ? await (await import('./rasterPages')).tryPages(url, {range: openOptions.range, signal}) : undefined
+    const tiff = native?.georeferenced ? native : await openCog(url, {...openOptions, signal})
     const base = await tiff.getImage()
     const [a, b, originX, c, d, originY] = await rasterTransform(base)
     const determinant = a * d - b * c
@@ -97,7 +101,7 @@ export function cogSource(url: string, sample = 0, options: Omit<CogOpenOptions,
       const count = await tiff.getImageCount()
       for (let i = 1; i < count; i++) {
         const overview = await tiff.getImage(i), tags = overview.getFileDirectory()
-        if (tags.getValue('SubfileType') !== 2 && !((tags.getValue('NewSubfileType') ?? 0) & 1)) continue
+        if (tags.getValue('SubfileType') !== 2 && !((Number(tags.getValue('NewSubfileType') ?? 0)) & 1)) continue
         if (overview.getSamplesPerPixel() !== base.getSamplesPerPixel()) continue
         if (Math.abs(a) * base.getWidth() / overview.getWidth() <= lonStep && Math.abs(d) * base.getHeight() / overview.getHeight() <= latStep && overview.getWidth() * overview.getHeight() < image.getWidth() * image.getHeight()) image = overview
       }
@@ -141,10 +145,12 @@ export function cogSource(url: string, sample = 0, options: Omit<CogOpenOptions,
   }}
 }
 export async function decodeGeoTiff(buffer: ArrayBuffer, bounds: Bounds): Promise<ElevationGrid> {
-  const strips = tryDecodeTiffStrips(buffer)
+  const strips = await tryDecodeTiffStrips(buffer)
   if (strips) return defineElevationGrid({...strips, bounds})
-  const geotiff = await import('geotiff')
-  const tiff = await geotiff.fromArrayBuffer(buffer), image = await tiff.getImage(), raster = await image.readRasters({samples: [0], interleave: true})
+  const native = await (await import('./rasterPages')).tryPages(buffer)
+  const tiff = native ?? await (await import('geotiff')).fromArrayBuffer(buffer)
+  const image = await tiff.getImage()
+  const raster = await image.readRasters({window: [0,0,image.getWidth(),image.getHeight()], samples: [0], interleave: true})
   const noData = rasterNoData(image, raster)
   const normalize = (value: number) => value === noData || !Number.isFinite(value) ? NaN : value
   const values = raster instanceof Float32Array

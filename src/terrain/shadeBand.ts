@@ -2,7 +2,7 @@
 // the bands of a grid put together are the whole grid's pixels bit for bit. Run on the page or in
 // ./shade.worker.ts by `shadeElevationGridAsync` (`./terrain/shade-async`).
 import {bandFirstRow, hillshadeGridInto, type GridBand, type ResolvedHillshadeGrid} from './hillshade'
-import {writeShadedElevationColor} from './palette'
+import {writeShadedElevationColor} from './paletteColors'
 
 /** Everything a band needs, structured-cloneable (the palette packed, the hillshade options resolved). */
 export interface ShadeBandJob {

@@ -1,3 +1,4 @@
+import type {NativePages, NativePage} from './rasterPages'
 // Exact-sample elevation windows composed from tiled range-addressable rasters.
 // Generic: layers, URLs, datums and attributions come from the caller, never from this module.
 import type {GeoTIFF, GeoTIFFImage} from 'geotiff'
@@ -195,9 +196,9 @@ function rangeSource(url: string, range: HttpRangeReaderOptions, chunkBytes: num
   }
 }
 
-interface Level {image: GeoTIFFImage; width: number; height: number; west: number; north: number; dx: number; dy: number; overview: boolean}
+interface Level {image: GeoTIFFImage | NativePage; width: number; height: number; west: number; north: number; dx: number; dy: number; overview: boolean}
 
-async function levels(tiff: GeoTIFF): Promise<Level[]> {
+async function levels(tiff: GeoTIFF | NativePages): Promise<Level[]> {
   const base = await tiff.getImage()
   const directory = base.getFileDirectory()
   const matrix = directory.getValue('ModelTransformation') as number[] | undefined
@@ -253,7 +254,7 @@ export function createReliefWindow(options: ReliefWindowOptions): ReliefWindow {
   if (flat.length >= RELIEF_MISSING) throw new RangeError('Too many relief layers')
 
   const bytes = new ByteCache<HttpRange>(options.cacheBytes ?? 48_000_000, range => range.bytes.byteLength)
-  const handles = ByteCache.count<{tiff: GeoTIFF; levels: Level[]}>(options.maxHandles ?? 24, {
+  const handles = ByteCache.count<{tiff: GeoTIFF | NativePages; levels: Level[]}>(options.maxHandles ?? 24, {
     onEvict: handle => { void Promise.resolve(handle.tiff.close()).catch(() => undefined) },
   })
   const chunkBytes = options.blockSize ?? 65536
@@ -269,10 +270,16 @@ export function createReliefWindow(options: ReliefWindowOptions): ReliefWindow {
   function open(layer: ReliefLayer, url: string, signal: AbortSignal) {
     const key = `${layer.id}\n${url}`
     return handles.get(key, async load => {
-      const {GeoTIFF} = await import('geotiff')
+      const {tryPages} = await import('./rasterPages')
       load.throwIfAborted()
       const version = layer.range?.version ?? `handle ${++opened}`
       const source = rangeSource(url, {request: {credentials: 'omit'}, ...layer.range, version, fetch: fetchers.get(layer), cache: bytes}, chunkBytes)
+      const native = await tryPages({id: url, async read(offset, length, signal) {
+        const [data] = await source.fetch([{offset, length}], signal)
+        return new Uint8Array(data)
+      }}, {signal: load, headerBytes: Math.min(16384, chunkBytes)})
+      if (native?.georeferenced) return {tiff: native, levels: await levels(native)}
+      const {GeoTIFF} = await import('geotiff')
       const tiff = await GeoTIFF.fromSource(source as unknown as Parameters<typeof GeoTIFF.fromSource>[0], undefined, load)
       return {tiff, levels: await levels(tiff)}
     }, {signal}).catch(error => { handles.delete(key); throw error })

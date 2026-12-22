@@ -3,7 +3,7 @@ import {defineElevationGrid} from '../core/elevationGrid'
 import {ByteCache, HttpRangeReader, type HttpRangeReaderOptions} from './cache'
 import {mapBounded} from './concurrency'
 import type {ElevationSource, GridRequest} from './cogTypes'
-import {inflateBytes} from './gzip'
+import {inflateTiff} from './inflateTiff'
 import {lengthUnitFromEpsg, parseLengthUnit, toMetres, type LengthUnit} from './units'
 
 /**
@@ -343,6 +343,10 @@ export class CogFile {
       const tileWidth = tiled ? await one(TAG.TileWidth, width) : width
       const tileHeight = tiled ? await one(TAG.TileLength, height) : Math.min(height, await one(TAG.RowsPerStrip, height))
       const bits = await values(tags.get(TAG.BitsPerSample)) ?? [1]
+      const formats = await values(tags.get(TAG.SampleFormat)) ?? [1]
+      if (bits.some(value => value !== bits[0]) || formats.some(value => value !== formats[0])) {
+        throw new CogError('unsupported', 'Mixed sample widths or formats require a per-band decoder')
+      }
       const samplesPerPixel = await one(TAG.SamplesPerPixel, 1)
       const subfileType = await one(TAG.NewSubfileType, 0) | ((await one(TAG.SubfileType, 0)) === 2 ? 1 : 0)
       let geoKeys: Record<number, GeoKeyValue> = {}
@@ -369,7 +373,7 @@ export class CogFile {
       const own = {
         index, width, height, tileWidth, tileHeight, tiled,
         tilesAcross: Math.ceil(width / tileWidth), tilesDown: Math.ceil(height / tileHeight),
-        samplesPerPixel, bitsPerSample: bits[0], sampleFormat: await one(TAG.SampleFormat, 1) as 1 | 2 | 3,
+        samplesPerPixel, bitsPerSample: bits[0], sampleFormat: formats[0] as 1 | 2 | 3,
         compression: await one(TAG.Compression, 1), predictor: await one(TAG.Predictor, 1),
         planarConfiguration: (await one(TAG.PlanarConfiguration, 1)) as 1 | 2,
         subfileType, isOverview: (subfileType & 1) !== 0, isMask: (subfileType & 4) !== 0,
@@ -440,7 +444,7 @@ export class CogFile {
     let bytes: Uint8Array
     switch (image.compression) {
       case 1: bytes = compressed; break
-      case 8: case 32946: bytes = await inflateBytes(compressed, 'deflate'); break
+      case 8: case 32946: bytes = new Uint8Array(await inflateTiff(compressed, expected)); break
       case 5: bytes = lzw(compressed, expected); break
       case 32773: bytes = packBits(compressed, expected); break
       default: {
@@ -472,15 +476,19 @@ export class CogFile {
    * One band of a pixel window `[left, top, right, bottom)` of an image as stored (no nodata, scale or unit applied),
    * row-major. Pixels outside the image are NaN. Tiles are read with merged range requests and kept decoded in a cache.
    */
+  readWindow(image: CogImage, window: readonly [number, number, number, number],
+    options: {sample?: number; signal?: AbortSignal; precision: 'float64'}): Promise<Float64Array>
+  readWindow(image: CogImage, window: readonly [number, number, number, number],
+    options?: {sample?: number; signal?: AbortSignal}): Promise<Float32Array>
   async readWindow(image: CogImage, window: readonly [left: number, top: number, right: number, bottom: number],
-    options: {sample?: number; signal?: AbortSignal} = {}): Promise<Float32Array> {
+    options: {sample?: number; signal?: AbortSignal; precision?: 'float64'} = {}): Promise<Float32Array | Float64Array> {
     const [left, top, right, bottom] = window
     const sample = options.sample ?? 0, signal = options.signal
     if (![left, top, right, bottom].every(Number.isSafeInteger) || right <= left || bottom <= top) throw new CogError('range', 'Invalid pixel window')
     if (!Number.isSafeInteger(sample) || sample < 0 || sample >= image.samplesPerPixel) throw new CogError('range', `Invalid sample ${sample}`)
     if (![8, 16, 32, 64].includes(image.bitsPerSample) || !arrayType(image)) throw new CogError('unsupported', `${image.bitsPerSample}-bit samples of format ${image.sampleFormat}`)
     const width = right - left, height = bottom - top
-    const out = new Float32Array(width * height).fill(Number.NaN)
+    const out = new (options.precision === 'float64' ? Float64Array : Float32Array)(width * height).fill(Number.NaN)
     const x0 = Math.max(0, left), y0 = Math.max(0, top), x1 = Math.min(image.width, right), y1 = Math.min(image.height, bottom)
     if (x0 >= x1 || y0 >= y1) return out
     const tx0 = Math.floor(x0 / image.tileWidth), tx1 = Math.floor((x1 - 1) / image.tileWidth)

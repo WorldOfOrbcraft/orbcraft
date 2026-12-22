@@ -1,3 +1,5 @@
+import {inflateTiff} from './inflateTiff'
+
 const tag = {
   width: 256, height: 257, bits: 258, compression: 259, photometric: 262,
   fillOrder: 266, offsets: 273, orientation: 274, samples: 277, rows: 278,
@@ -10,7 +12,7 @@ const fieldBytes = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8, 4]
 const maxCells = 16 * 1024 * 1024
 
 /** Decode the first image's samples for the explicit-bounds buffer API. */
-export function tryDecodeTiffStrips(buffer: ArrayBuffer) {
+export async function tryDecodeTiffStrips(buffer: ArrayBuffer) {
   const view = new DataView(buffer)
   const size = view.byteLength
   if (size < 8) return
@@ -45,7 +47,9 @@ export function tryDecodeTiffStrips(buffer: ArrayBuffer) {
     if (field.type === short) return u16(field.offset)
     return allowLong && field.type === long ? u32(field.offset) : NaN
   }
-  if (scalar(tag.compression, 1) !== 1 || scalar(tag.photometric) !== 1 ||
+  const compression = scalar(tag.compression, 1)
+  const deflate = compression === 8 || compression === 32946
+  if ((compression !== 1 && !deflate) || scalar(tag.photometric) !== 1 ||
       scalar(tag.fillOrder, 1) !== 1 || scalar(tag.orientation, 1) !== 1 ||
       scalar(tag.samples, 1) !== 1 || scalar(tag.planar, 1) !== 1 || scalar(tag.predictor, 1) !== 1 ||
       fields.has(tag.tileWidth) || fields.has(tag.tileHeight) || fields.has(tag.tileOffsets) ||
@@ -56,8 +60,8 @@ export function tryDecodeTiffStrips(buffer: ArrayBuffer) {
   const cells = width * height
   if (width < 2 || height < 2 || !(cells <= maxCells) || !(rows > 0)) return
   const bits = scalar(tag.bits), format = scalar(tag.format, 1)
-  const readSample = sampleReader(view, little, bits, format)
-  if (!readSample) return
+  const readSample = sampleReader(little, bits, format)
+  if (!readSample || (deflate && typeof DecompressionStream === 'undefined')) return
 
   const offsets = fields.get(tag.offsets), counts = fields.get(tag.byteCounts)
   const strips = Math.ceil(height / rows)
@@ -71,8 +75,8 @@ export function tryDecodeTiffStrips(buffer: ArrayBuffer) {
   const sampleBytes = bits / 8
   const bytesAt = (i: number) => Math.min(rows, height - i * rows) * width * sampleBytes
   for (let strip = 0; strip < strips; strip++) {
-    const offset = offsetAt(strip), bytes = bytesAt(strip)
-    if (offset < 8 || offset + bytes > size || countAt(strip) !== bytes ||
+    const offset = offsetAt(strip), bytes = countAt(strip)
+    if (offset < 8 || bytes === 0 || offset + bytes > size || (!deflate && bytes !== bytesAt(strip)) ||
         (offset < ifdEnd && offset + bytes > ifd)) return
   }
 
@@ -88,28 +92,41 @@ export function tryDecodeTiffStrips(buffer: ArrayBuffer) {
   const values = new Float32Array(cells)
   let index = 0
   for (let strip = 0; strip < strips; strip++) {
-    const offset = offsetAt(strip), end = offset + bytesAt(strip)
+    let offset = offsetAt(strip), data = view
+    const bytes = bytesAt(strip)
+    if (deflate) {
+      try {
+        const encoded = new Uint8Array(buffer, offset, countAt(strip))
+        const decoded = await inflateTiff(encoded, bytes)
+        if (decoded.byteLength !== bytes) return
+        data = new DataView(decoded)
+        offset = 0
+      } catch {
+        return
+      }
+    }
+    const end = offset + bytes
     for (let at = offset; at < end; at += sampleBytes) {
-      const value = readSample(at)
+      const value = readSample(data, at)
       values[index++] = value === noData || !Number.isFinite(value) ? NaN : value
     }
   }
   return {width, height, values}
 }
 
-function sampleReader(view: DataView, little: boolean, bits: number, format: number) {
+function sampleReader(little: boolean, bits: number, format: number) {
   if (format === 1) {
-    if (bits === 8) return (at: number) => view.getUint8(at)
-    if (bits === 16) return (at: number) => view.getUint16(at, little)
-    if (bits === 32) return (at: number) => view.getUint32(at, little)
+    if (bits === 8) return (view: DataView, at: number) => view.getUint8(at)
+    if (bits === 16) return (view: DataView, at: number) => view.getUint16(at, little)
+    if (bits === 32) return (view: DataView, at: number) => view.getUint32(at, little)
   }
   if (format === 2) {
-    if (bits === 8) return (at: number) => view.getInt8(at)
-    if (bits === 16) return (at: number) => view.getInt16(at, little)
-    if (bits === 32) return (at: number) => view.getInt32(at, little)
+    if (bits === 8) return (view: DataView, at: number) => view.getInt8(at)
+    if (bits === 16) return (view: DataView, at: number) => view.getInt16(at, little)
+    if (bits === 32) return (view: DataView, at: number) => view.getInt32(at, little)
   }
   if (format === 3) {
-    if (bits === 32) return (at: number) => view.getFloat32(at, little)
-    if (bits === 64) return (at: number) => view.getFloat64(at, little)
+    if (bits === 32) return (view: DataView, at: number) => view.getFloat32(at, little)
+    if (bits === 64) return (view: DataView, at: number) => view.getFloat64(at, little)
   }
 }

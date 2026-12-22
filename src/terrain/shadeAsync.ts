@@ -8,7 +8,7 @@
 import type {ElevationGridView} from '../core/types'
 import {WorkerPool, type RpcEndpoint} from '../core/workerRpc'
 import {bandFirstRow, type GridBand} from './hillshade'
-import {elevationPalette, packElevationPalette} from './palette'
+import {elevationPalette, packElevationPalette} from './paletteColors'
 import {resolveGridShade, type ShadeElevationGridOptions} from './shadeGridCore'
 import {shadeBand, type ShadeBandJob} from './shadeBand'
 

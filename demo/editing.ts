@@ -1,7 +1,8 @@
+import {worldGrid} from '../src/render/worldGrid'
 // Vector editing on a map and on a globe: the editor knows nothing of either, only the d3 projection shown now.
 // `?surface=plane` edits a plan instead ([x, y] in plan units, shown through d3's geoIdentity), and `?addOn=click`
 // adds vertices on click, leaving a drag that starts on the map to pan it.
-import {geoGraticule10, geoIdentity, geoPath, type GeoProjection} from 'd3-geo'
+import {geoIdentity, geoPath, type GeoProjection} from 'd3-geo'
 import {createProjection, panCamera} from '../src/core/projection'
 import type {Camera, LonLat, Pixel, ProjectionId} from '../src/core/types'
 import {VectorEditor, attachVectorEditor, ringsOf, type EditorProjection, type SegmentMode, type VectorTool} from '../src/editor'
@@ -91,7 +92,7 @@ function draw() {
     context.strokeStyle = '#ffffff22'; context.lineWidth = 1; context.stroke()
   } else {
     context.beginPath(); path({type: 'Sphere'}); context.fillStyle = '#17324a'; context.fill()
-    context.beginPath(); path(geoGraticule10()); context.strokeStyle = '#ffffff22'; context.lineWidth = 1; context.stroke()
+    context.beginPath(); path(worldGrid()); context.strokeStyle = '#ffffff22'; context.lineWidth = 1; context.stroke()
   }
   const {features, selection, draft} = editor.state
   const project = (p: LonLat) => {let at: [number, number] | null = null; (projection as GeoProjection).stream({point: (x, y) => {at = [x, y]}, lineStart() {}, lineEnd() {}, polygonStart() {}, polygonEnd() {}, sphere() {}}).point(p[0], p[1]); return at as [number, number] | null}

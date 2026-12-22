@@ -1,6 +1,6 @@
 import type {ElevationGridView} from '../core/types'
 import {resolveHillshadeGrid, type HillshadeGridOptions} from './hillshade'
-import {elevationPalette, packElevationPalette, writeShadedElevationColor, type ElevationPalette} from './palette'
+import {elevationPalette, packElevationPalette, writeShadedElevationColor, type ElevationPalette} from './paletteColors'
 
 export interface ShadeElevationGridOptions extends HillshadeGridOptions {
   /** A registered palette name or stops (default 'relief'), coloured by elevation − `seaLevelM`. */

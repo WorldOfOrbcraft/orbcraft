@@ -1,4 +1,5 @@
-import { geoGraticule10, geoPath, type GeoPermissibleObjects, type GeoProjection } from 'd3-geo'
+import {worldGrid} from './worldGrid'
+import { geoPath, type GeoPermissibleObjects, type GeoProjection } from 'd3-geo'
 import type { Viewport as MapViewport } from '../core/types'
 import { mapDisplayDetail } from '../geometry/mapDisplayDetail'
 import type { viewGeometry } from '../overlays/viewGeometry'
@@ -15,7 +16,6 @@ export interface MapShape {
 }
 
 // 0.47.0: made on the first paint that draws it, not at load (d3 is external: a bundler keeps a call it cannot see into).
-let graticule: ReturnType<typeof geoGraticule10> | undefined
 const projectionPath = () => Object.assign(new Path2D(), { beginPath() {} })
 export interface VectorHit { path: Path2D; index: number }
 
@@ -93,7 +93,7 @@ export function paintMapGeometry(context: CanvasRenderingContext2D | OffscreenCa
   if (style.ocean) { context.fillStyle = style.ocean; context.fill(outline) }
   if (style.outline) { context.strokeStyle = style.outline; context.lineWidth = 1; context.stroke(outline) }
   if (style.grid) {
-    const grid = getPath(graticule ??= geoGraticule10())
+    const grid = getPath(worldGrid())
     context.strokeStyle = style.grid; context.globalAlpha = style.gridOpacity ?? 1; context.lineWidth = style.gridWidth ?? .5; context.stroke(grid)
   }
   const gridMs = performance.now() - started

@@ -4,7 +4,7 @@ import {colorElevationGrid, resolveGridShade, type ShadeElevationGridOptions} fr
 
 export type {ElevationGridView} from '../core/types'
 export {hillshadeLight, type HillshadeGridOptions, type HillshadeStyle} from './hillshade'
-export {defineElevationPalette, registerElevationPalette, unregisterElevationPalette, type ElevationPalette} from './palette'
+export {defineElevationPalette, registerElevationPalette, unregisterElevationPalette, type ElevationPalette} from './paletteColors'
 export type {ShadeElevationGridOptions} from './shadeGridCore'
 
 /** Compute one shade per elevation using the TypeScript grid kernel: Float32 by default, Float64 with `precision: 'f64'`

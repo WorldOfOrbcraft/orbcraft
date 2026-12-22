@@ -6,7 +6,7 @@ export {SHOULDER_TONE_MAPPING, setMaterialToneMapping, shoulderToneMap, shoulder
 import {setMaterialToneMapping, type MaterialToneMapping} from './toneMapping'
 import * as THREE from 'three'
 import {triangulate} from '../geometry/polygonMesh'
-import {geoDistance, geoInterpolate} from 'd3-geo'
+import {sampleVectorLine, sampleVectorTriangles} from './vectorGeometry'
 import type {Geometry, Position} from '../core/geojson'
 import {RAD} from '../core/angles'
 import type {Camera, LonLat, MapSelection, Planet, VectorFeature, VectorLayer} from '../core/types'
@@ -573,9 +573,8 @@ export class PlanetObject extends PlanetBase {
     const color = this.selected?.layerId === layerId && this.selected.featureId === feature.id ? '#ffe0a0' : feature.stroke ?? feature.fill ?? '#e2bb82'
     const data = {layerId, featureId: feature.id}
     const line = (points: Position[]) => {
-      const positions: THREE.Vector3[] = []
-      for (let i = 1; i < points.length; i++) {const a = points[i - 1] as LonLat, b = points[i] as LonLat, steps = Math.max(1, Math.ceil(geoDistance(a, b) / .025)), interpolate = geoInterpolate(a, b); for (let j = 0; j < steps; j++) positions.push(this.surfacePoint(interpolate(j / steps)))}
-      positions.push(this.surfacePoint(points.at(-1)!))
+      const positions = sampleVectorLine(points, p => this.surfacePoint(p))
+      if (!positions.length) return
       const object = new THREE.Line(new THREE.BufferGeometry().setFromPoints(positions), new THREE.LineBasicMaterial({color, transparent: true, opacity: feature.opacity ?? 1})); object.userData = data; this.vectors.add(object)
     }
     const polygon = (rings: Position[][]) => {
@@ -585,14 +584,9 @@ export class PlanetObject extends PlanetBase {
       const coordinates: number[] = [], holes: number[] = []; let count = 0
       const anchor = rings[0][0][0]
       for (let i = 0; i < rings.length; i++) {if (i) holes.push(count); for (const p of rings[i].slice(0, -1)) {coordinates.push(anchor + THREE.MathUtils.euclideanModulo(p[0] - anchor + 180, 360) - 180, p[1]); count++}}
-      const triangles = triangulate(coordinates, holes), vertices: number[] = []
-      const append = (a: LonLat, b: LonLat, c: LonLat, level: number) => {
-        if (!level) {for (const p of [a, b, c]) vertices.push(...this.surfacePoint(p).toArray()); return}
-        const ab = geoInterpolate(a, b)(.5), bc = geoInterpolate(b, c)(.5), ca = geoInterpolate(c, a)(.5)
-        append(a, ab, ca, level - 1); append(ab, b, bc, level - 1); append(ca, bc, c, level - 1); append(ab, bc, ca, level - 1)
-      }
-      for (let i = 0; i < triangles.length; i += 3) {const p = triangles.slice(i, i + 3).map(index => [coordinates[index * 2], coordinates[index * 2 + 1]] as LonLat); append(p[0], p[1], p[2], 2)}
-      const geometry = new THREE.BufferGeometry(); geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3))
+      const vertices = sampleVectorTriangles(coordinates, triangulate(coordinates, holes), p => this.surfacePoint(p))
+      const geometry = new THREE.BufferGeometry()
+      geometry.setAttribute('position', new THREE.BufferAttribute(vertices, 3))
       const alpha = feature.fill.length === 9 ? parseInt(feature.fill.slice(7), 16) / 255 : 1
       const object = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({color: feature.fill.slice(0, 7), side: THREE.DoubleSide, transparent: true, opacity: (feature.opacity ?? 1) * alpha, depthWrite: false})); object.userData = data; this.vectors.add(object)
     }

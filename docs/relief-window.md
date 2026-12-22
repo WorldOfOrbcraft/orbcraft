@@ -2,9 +2,10 @@
 
 `src/data/reliefWindow.ts` composes a small elevation window from tiled,
 range-addressable GeoTIFF/COG layers. It is generic: the caller supplies
-layers, URLs, attributions and datums. It parses rasters with the optional
-`geotiff` peer and reads their bytes through `HttpRangeReader` and `ByteCache`
-from `./cache`.
+layers, URLs, attributions and datums. The built-in COG reader handles
+uncompressed, Deflate, LZW and PackBits images. Unsupported encodings or
+missing georeferencing can invoke the optional `geotiff` peer. Both paths
+share the same `HttpRangeReader` and `ByteCache` from `./cache`.
 
 ```ts
 import {createReliefWindow, gridTiles, revealRangeHeaders} from '@dajiaohuang/orbcraft/data/relief-window'

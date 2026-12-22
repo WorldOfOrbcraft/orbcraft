@@ -1,4 +1,5 @@
-import {geoGraticule10, geoPath, type GeoPermissibleObjects} from 'd3-geo'
+import {worldGrid} from '../render/worldGrid'
+import {geoPath, type GeoPermissibleObjects} from 'd3-geo'
 import {fitZoom} from '../core/projection'
 import {inverse} from '../gpu/by-id/orthographic'
 import {createGpuMapLayers} from '../gpu/layers'
@@ -24,7 +25,7 @@ export function createAtlasGlobe(container:HTMLElement, sample:(lonLat:[number,n
   let display:AtlasPixels|undefined, lines:readonly Shoreline[]=[], grid=false, moving=false
   let raf=0, previous=0, dirty=true, disposed=false, fallback:HTMLCanvasElement|undefined
   let focus:AtlasFocus={longitude:12,latitude:20}
-  const graticule=geoGraticule10()
+  const graticule=worldGrid()
   const schedule=()=>{if(!raf&&!disposed)raf=requestAnimationFrame(frame)}
   const change=()=>{dirty=true;schedule()}
   const gpu=createGpuMapLayers(surface,inverse,{onRestored:change,onFallback:change})

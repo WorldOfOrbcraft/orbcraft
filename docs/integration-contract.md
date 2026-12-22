@@ -29,6 +29,15 @@
 
 可选运行 `rtk proxy node scripts/check-dependency-activity.mjs --upstream`，对 npm 的 `review` 和 `unknown` 项另外查询 GitHub 默认分支近 730 天的提交。先按 npm 仓库元数据中的目录核对 `package.json` 包名；无目录时核对根包，根包声明 workspaces 则视为范围不明。结果单独记为 `maintenance`：`recent-commit`、`no-recent-commits` 或查询失败的 `unknown`，包含仓库、目录及证据时间；限流、目录不匹配等不能当作维护证据。提交只说明对应路径有活动，不证明发布、质量或未来维护；原发布分类和非零退出规则不变。
 
+用 `rtk proxy node scripts/check-dependency-activity.mjs --upstream-gh --community` 增加社区核查。它查询仓库是否归档或停用，抽查按更新时间排序的最近 30 条已关闭事项。只计过去一年内由普通用户提交且已合并的 PR 和已完成的议题。单列合并作者数和外部贡献数。样本少于两项、查询失败或仓库地址缺失时标为 `unknown`，归档或停用标为 `review`。任一维度需复核时命令返回非零。仓库样本不能代表单个子包，使用其他评审平台的项目要核对实际贡献渠道。
+
+### 2026-12-22 维护复核
+
+- 共核查 36 个直接依赖，包含开发工具、可选适配器和本机计算模块。未发现已归档或停用的上游仓库。此结论不覆盖传递依赖。
+- [d3-geo](https://github.com/d3/d3-geo/commits/main/) 与 [类型声明](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/d3-geo) 两年内各发布一个稳定版本。核心库有近期人工修正，声明目录也有提交。保留现有 API 使用的包。
+- [d3-geo-projection](https://github.com/d3/d3-geo-projection/commits/main/) 两年内一次稳定发布，抽样中仅有一次人工 PR 合并。保留可选扩展以维持 42 个单项投影。已有内部公式的 Boggs、Hammer 和 Eckert–Greifendorff 无需此包。
+- [golang.org/x/text](https://github.com/golang/text) 的 GitHub 仓库为镜像。结合 [Go 上游提交](https://go.googlesource.com/text/+log) 与正式发布复核，保留清单工具的 Unicode 处理。
+
 若匿名 GitHub 请求受限，可显式选择 `rtk proxy node scripts/check-dependency-activity.mjs --upstream-gh`，通过本机已登录的 GitHub CLI 查询相同公开路径。默认模式不调用该工具。
 
 宿主按入口选择依赖。开发与独立宿主测试使用 npm 的 `latest` 标签。可选 peer 用 `*`，允许宿主自行升级。每次升级后仍需在目标宿主检查资源、交互和卸载。
@@ -38,7 +47,7 @@
 | three/react | `ThreeCanvas` 已从 `./three` 移到 `./three/react`，需安装 React 与 Three |
 | react 及其子路径 | `react@latest` |
 | three | `three@latest`、`@types/three@latest` |
-| data/geotiff | 内存中的经典无压缩单波段条带可直接解码，其他格式和窗口读取需要 `geotiff@latest` |
+| data/geotiff | 内置 TIFF、BigTIFF、COG 读取和概览层选择。显式 `openCog`、第三方类型、专用块缓存配置及内置不支持的编码需要 `geotiff@latest` |
 | data/pmtiles | 内置 PMTiles v3，支持无压缩与 gzip，最高 z26 |
 | integrations/maplibre | `maplibre-gl@latest` |
 | integrations/cesium | `cesium@latest` |

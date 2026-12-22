@@ -1,6 +1,6 @@
 import {describe, expect, test} from 'bun:test'
 // @ts-ignore JavaScript audit helper
-import {assess, githubMaintenance, githubPackageRepository, goHistory, npmDependencies} from '../../scripts/dependency-activity.mjs'
+import {assess, githubCommunity, githubMaintenance, githubPackageRepository, goHistory, npmDependencies} from '../../scripts/dependency-activity.mjs'
 
 describe('dependency activity evidence', () => {
   const now = Date.parse('2026-12-22T00:00:00Z')
@@ -45,4 +45,24 @@ describe('dependency activity evidence', () => {
     expect(() => githubPackageRepository({url: 'https://github.com/example/project', directory: '../other'})).toThrow()
     expect(() => githubPackageRepository('https://evil.example/example/project')).toThrow()
   })
+})
+
+test('community evidence excludes bots and unmerged or stale changes', async () => {
+  const now = Date.parse('2026-12-22T00:00:00Z')
+  const user = {type:'User',login:'human'}
+  const project = 'https://github.com/example/project'
+  const info = {archived:false,disabled:false}
+  const pull_request = {merged_at:'2026-11-01'}
+  const items = [{user,pull_request,author_association:'CONTRIBUTOR',html_url:'example'},
+    {user,pull_request:{merged_at:null},closed_at:'2026-10-01',state_reason:'completed'},
+    {user,pull_request:{merged_at:'2020-02-01'}}, {user:{type:'Bot'},pull_request},
+    {user,state_reason:'completed',closed_at:'2026-10-01'}]
+  const fetch = (rows: unknown[]) => async (url: string) => url.includes('/issues?') ? rows : info
+  expect(await githubCommunity(project,fetch(items),now)).toMatchObject({scope:'repository',sampled:5,
+    status:'recent-activity',merged:1,mergedAuthors:1,externalMerges:1,completed:1,example:'example'})
+  expect(githubPackageRepository('git+ssh://git@github.com/mapbox/pbf.git')).toMatchObject({owner:'mapbox',repo:'pbf'})
+  expect(await githubCommunity(project,fetch(items.slice(0,1)),now)).toMatchObject({status:'unknown',merged:1})
+  expect(await githubCommunity(project,fetch([]),now)).toMatchObject({status:'unknown'})
+  expect(await githubCommunity(project,async () => ({...info,archived:true}),now)).toMatchObject({status:'review'})
+  await expect(githubCommunity(project,async () => ({}),now)).rejects.toThrow('repository response')
 })

@@ -14,7 +14,7 @@ export function githubPackageRepository(repository) {
   const url = typeof repository === 'string' ? repository : repository?.url
   const directory = typeof repository === 'object' ? repository?.directory : undefined
   if (typeof url !== 'string') throw Error('repository URL unavailable')
-  const match = /^(?:git\+)?(?:https:\/\/github\.com\/|git:\/\/github\.com\/|git@github\.com:|github:)([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(url)
+  const match = /^(?:git\+)?(?:https:\/\/github\.com\/|git:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/|github:)([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(url)
   if (!match) throw Error('repository is not a supported GitHub URL')
   if (directory !== undefined && (typeof directory !== 'string' || !directory || directory.split('/').some(p => !p || p === '.' || p === '..' || !/^[\w.@-]+$/.test(p))))
     throw Error('invalid repository directory')
@@ -60,4 +60,29 @@ export function assess({version, date, dates, deprecated, historyAvailable = tru
   if (!historyAvailable) reasons.push('release history unavailable')
   return {version, date, days, recentReleases: historyAvailable ? recentReleases : null, reasons,
     status: deprecated || days > 365 ? 'review' : !historyAvailable || recentReleases < 2 ? 'unknown' : 'recent'}
+}
+
+// This is a repository-wide sample, never evidence that a particular
+// workspace package changed. A quiet sample calls for review, not removal.
+export async function githubCommunity(repository, json, now = Date.now()) {
+  const {owner,repo} = githubPackageRepository(repository)
+  const slug = owner + '/' + repo
+  const base = 'https://api.github.com/repos/' + slug
+  const info = await json(base)
+  if (typeof info?.archived !== 'boolean' || typeof info.disabled !== 'boolean') throw Error('invalid repository response')
+  const result = {repository:slug, scope:'repository', archived:info.archived, disabled:info.disabled}
+  if (info.archived || info.disabled) return {...result,status:'review'}
+  const since = now - 365 * 86400000
+  const closed = await json(base + '/issues?state=closed&sort=updated&direction=desc&per_page=30')
+  if (!Array.isArray(closed)) throw Error('invalid issues response')
+  const withinYear = date => Date.parse(date) >= since && Date.parse(date) <= now
+  const human = closed.filter(item => item?.user?.type === 'User' && !item.user.login?.endsWith('[bot]'))
+  const merged = human.filter(item => withinYear(item.pull_request?.merged_at))
+  const completed = human.filter(item => !item.pull_request && item.state_reason === 'completed' && withinYear(item.closed_at))
+  const authors = new Set(merged.map(item => item.user.login).filter(Boolean))
+  const external = merged.filter(item => ['NONE','CONTRIBUTOR','FIRST_TIMER','FIRST_TIME_CONTRIBUTOR'].includes(item.author_association))
+  return {...result,status:merged.length + completed.length >= 2 ? 'recent-activity' : 'unknown',
+    since:new Date(since).toISOString(), sampled:closed.length, merged:merged.length,
+    mergedAuthors:authors.size, externalMerges:external.length, completed:completed.length,
+    example:(external[0] ?? merged[0] ?? completed[0])?.html_url}
 }
