@@ -17,6 +17,8 @@ test('contact drives SPH, independent compression, bounded continuation and retr
   expect(await a.call('inspect',{tetra:source})).toMatchObject({ok:true,tetra:{loading:'compression',speedMs:event.normalSpeedMps}})
   expect(await a.call('inspect',{tetra:{...source,speedMs:0}})).toMatchObject({ok:false})
   const solved=await a.call('inspect',{hydro})
+  expect(solved).toMatchObject({hydro:{maxStepS:.01,massDeltaKg:0,
+    angularMomentumDeltaKgM2ps:[expect.any(Number),expect.any(Number),expect.any(Number)]}})
   if (!solved.ok) throw Error(solved.message)
   const result=solved.hydro as {particles:unknown[];final:{massKg:number};energyDeltaJ:number}
   expect(result.particles).toHaveLength(162)

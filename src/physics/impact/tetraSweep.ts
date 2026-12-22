@@ -14,7 +14,7 @@ const faces = [[0,1,2],[0,1,3],[0,2,3],[1,2,3]] as const
  */
 export function firstTetraImpact(state: TetraState, dt: number): number | null {
   if (!(dt > 0) || !Number.isFinite(dt)) return null
-  const bodies = state.elements.map(element => {
+  const bodies = state.elements.map((element, index) => {
     const nodes = element.nodes.map(i => state.nodes[i])
     if (nodes.some(n => !n || ![...n.positionM, ...n.velocityMs].every(Number.isFinite))) return null
     const points = nodes.map(n => n.positionM)
@@ -27,7 +27,7 @@ export function firstTetraImpact(state: TetraState, dt: number): number | null {
       const shift = velocity[d]*dt
       return [Math.min(...values)+Math.min(0,shift), Math.max(...values)+Math.max(0,shift)]
     })
-    return {ids: element.nodes, points, edges: e, velocity, bounds,
+    return {index, ids: element.nodes, points, edges: e, velocity, bounds,
       normals:faces.map(([p,q,r])=>cross(sub(points[q],points[p]),sub(points[r],points[p])))}
   }).filter(body=>body!==null)
   // Sweep the widest center range so sheets orthogonal to x stay sparse too.
@@ -42,18 +42,25 @@ export function firstTetraImpact(state: TetraState, dt: number): number | null {
   bodies.sort((a,b)=>a.bounds[axis][0]-b.bounds[axis][0])
   let first = Infinity
   for (let i=0; i<bodies.length; i++) for (let j=i+1; j<bodies.length; j++) {
-    const a=bodies[i], b=bodies[j]
-    if (b.bounds[axis][0]>a.bounds[axis][1]) break
-    if (a.ids.some(id => b.ids.includes(id)) ||
-      a.bounds.some((range,d) => range[1]<b.bounds[d][0] || b.bounds[d][1]<range[0])) continue
+    const left=bodies[i], right=bodies[j]
+    if (right.bounds[axis][0]>left.bounds[axis][1]) break
+    if (left.ids.some(id => right.ids.includes(id)) ||
+      left.bounds.some((range,d) => range[1]<right.bounds[d][0] || right.bounds[d][1]<range[0])) continue
+    // The broad-phase axis can change when querying a subset of the mesh.
+    const [a, b] = left.index < right.index ? [left, right] : [right, left]
     const relative = sub(b.velocity,a.velocity)
+    // Subtract a common origin before projecting so a small gap does not
+    // disappear when large absolute projections round to the same value.
+    const origin = a.points[0]
+    const aLocal = a.points.map(point => sub(point, origin))
+    const bLocal = b.points.map(point => sub(point, origin))
     let enter = -Infinity, exit = Infinity, separated = false
     for (let k=0;k<44;k++) {
       const axis=k<4 ? a.normals[k] : k<8 ? b.normals[k-4] : cross(a.edges[Math.floor((k-8)/6)],b.edges[(k-8)%6])
       if (dot(axis,axis) === 0) continue
       let amin=Infinity, amax=-Infinity, bmin=Infinity, bmax=-Infinity
       for (let n=0;n<4;n++) {
-        const ap=dot(a.points[n],axis), bp=dot(b.points[n],axis)
+        const ap=dot(aLocal[n],axis), bp=dot(bLocal[n],axis)
         amin=Math.min(amin,ap); amax=Math.max(amax,ap)
         bmin=Math.min(bmin,bp); bmax=Math.max(bmax,bp)
       }

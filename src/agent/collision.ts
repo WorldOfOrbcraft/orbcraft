@@ -1,7 +1,7 @@
 import {GRAVITATIONAL_CONSTANT as G} from '../core/physicalConstants'
 import {createCollisionStepper, type OrbitalBody, type OrbitalImpact} from '../simulation/collisions'
 import {AgentFault, fields, record, type AgentData} from './contracts'
-import {agentProfile} from './profile'
+import {agentProfile,trajectorySubsteps} from './profile'
 import type {SystemBody} from './systemTypes'
 
 const coordinateLimit = 1e18
@@ -74,7 +74,7 @@ function measure(bodies: readonly OrbitalBody[]) {
 /** Integrate spatial contacts in SI units. Renderable tracks use four seconds of playback. */
 export async function inspectCollision(input: unknown): Promise<AgentData> {
   record(input, 'collision')
-  fields(input, ['bodies', 'durationS', 'samples', 'span', 'profile', 'mode', 'snapshots', ...shatterFields], 'collision')
+  fields(input, ['bodies', 'durationS', 'samples', 'span', 'profile', 'stepsPerSample', 'mode', 'snapshots', ...shatterFields], 'collision')
   const {mode: profile} = agentProfile(input.profile)
   const {mode = 'bounce', fragments = 'passive', snapshots: captureSnapshots = false} = input
   if (mode !== 'bounce' && mode !== 'merge' && mode !== 'shatter') invalid('mode must be bounce, merge or shatter')
@@ -90,7 +90,7 @@ export async function inspectCollision(input: unknown): Promise<AgentData> {
   const samples = bounded(input.samples, 2, 256, 'samples')
   if (!Number.isInteger(samples)) invalid('samples must be an integer')
   const span = bounded(input.span, 1e-6, coordinateLimit, 'span')
-  const stepsPerSample = profile === 'offline' ? 16 : 4
+  const stepsPerSample = trajectorySubsteps(profile,input.stepsPerSample)
   const steps = (samples - 1) * stepsPerSample
   const stepS = durationS / steps
   if (stepS / 2 === 0) invalid('durationS is too small for the requested integration steps')

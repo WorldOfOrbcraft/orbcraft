@@ -1,7 +1,7 @@
 import {GRAVITATIONAL_CONSTANT as G} from '../core/physicalConstants'
 import {advanceGravity, type GravityBody} from '../simulation/gravity'
 import {AgentFault, fields, record, type AgentData} from './contracts'
-import {agentProfile} from './profile'
+import {agentProfile,trajectorySubsteps} from './profile'
 import type {SystemBody} from './systemTypes'
 
 const coordinateLimit = 1e18
@@ -62,13 +62,15 @@ export async function inspectGravity(input: unknown): Promise<AgentData> {
 // and single-precision exports cannot reconstruct the next initial state.
 export async function evolveGravity(input: unknown) {
   record(input, 'gravity')
-  fields(input, ['bodies', 'durationS', 'samples', 'span', 'profile'], 'gravity')
+  fields(input, ['bodies', 'durationS', 'samples', 'span', 'profile', 'stepsPerSample', 'finalBodies'], 'gravity')
   const {mode} = agentProfile(input.profile)
   const durationS = bounded(input.durationS, 0, 1e15, 'durationS')
   const samples = bounded(input.samples, 2, 256, 'samples')
   if (!Number.isInteger(samples)) invalid('samples must be an integer')
   const span = bounded(input.span, 1e-6, coordinateLimit, 'span')
-  const stepsPerSample = mode === 'offline' ? 16 : 4
+  const stepsPerSample=trajectorySubsteps(mode,input.stepsPerSample)
+  const {finalBodies=false}=input
+  if (typeof finalBodies!=='boolean') invalid('Expected boolean finalBodies')
   const steps = (samples - 1) * stepsPerSample
   const stepS = durationS / steps
   if (stepS / 2 === 0) invalid('durationS is too small for the requested integration steps')
@@ -125,7 +127,7 @@ export async function evolveGravity(input: unknown) {
   const relativeDrift = maxSampledEnergyDriftJ / Math.abs(initial.energyJ)
   const scene = {profile: mode, span, duration: playbackDuration, fps: 24,
     bodies: bodies.map(({name, color, radius, track}) => ({name, color, radius, track}))}
-  const cursor = {profile:mode, span, samples, bodies:state.map((body,i) => {
+  const cursor = {profile:mode, span, samples, stepsPerSample, bodies:state.map((body,i) => {
     const {name,color,radius,massKg} = bodies[i]
     const [x,y,z] = body.positionM, [vx,vy,vz] = body.velocityMps
     return {name,color,radius,massKg,x,y,z,vx,vy,vz}
@@ -133,8 +135,11 @@ export async function evolveGravity(input: unknown) {
   return {cursor, result:{gravity: {
     kind: 'system', scene, profile: mode, durationS, samples, stepS, steps, stepsPerSample,
     model: 'Newtonian point masses', integrator: 'fixed-step pairwise velocity Verlet',
+    ...(finalBodies && {finalBodies:cursor.bodies}),
     collisions: false, softening: false,
     diagnostics: {initial, final, maxSampledEnergyDriftJ,
+      momentumDeltaKgMps:final.linearMomentumKgMps.map((v,i)=>v-initial.linearMomentumKgMps[i]),
+      angularMomentumDeltaKgM2ps:final.angularMomentumKgM2ps.map((v,i)=>v-initial.angularMomentumKgM2ps[i]),
       maxSampledRelativeEnergyDrift: Number.isFinite(relativeDrift) ? relativeDrift : null,
       minSampledSeparationM, sampledOverlap},
   }}}

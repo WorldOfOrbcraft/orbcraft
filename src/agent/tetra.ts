@@ -108,7 +108,7 @@ export function evolveTetra(input:unknown,previous?:TetraCursor) {
     if (dynamic) state=dynamic.state
     // Ignore a rounding-scale remainder. Passing it to the constitutive model
     // can underflow an internal substep.
-    while (!dynamic && durationS - state.timeS > 8 * Number.EPSILON * durationS) {
+    while (!dynamic && durationS - state.timeS > (8 + state.steps) * Number.EPSILON * durationS) {
       if (state.steps >= maxSteps) invalid('Tetra step budget exceeded')
       state = stepTetra(state, laws, Math.min(maxStepS, durationS - state.timeS))
     }

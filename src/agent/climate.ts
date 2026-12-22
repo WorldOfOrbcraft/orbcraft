@@ -33,7 +33,9 @@ export async function evolveClimate(input:unknown,previous?:ClimateCursor):Promi
     let result!:R
     for(let i=0;i<count;i++){
       if(steps>=4096)throw new RangeError('Climate substep budget exceeded')
+      if (!(state.timeS+seconds>state.timeS)) throw new AgentFault('invalid_input','Time resolution exceeded')
       result=advance(state,4096-steps)
+      if (!(result.state.timeS>state.timeS)) throw new AgentFault('invalid_input','Climate clock did not advance')
       state=result.state;steps+=result.steps;forcingJm2+=result.forcingJm2
       energyResidualJm2+=result.energyResidualJm2;volatileResidualKgM2+=result.volatileResidualKgM2
       series.push({timeS:state.timeS,steps:result.steps,budget:result.budget,forcingJm2:result.forcingJm2,
@@ -55,7 +57,7 @@ export async function evolveClimate(input:unknown,previous?:ClimateCursor):Promi
   const cursor={scenario,profile:mode,world,state:result.state} as ClimateCursor
   const {steps,budget,energyResidualJm2,volatileResidualKgM2,forcingJm2}=result
   const summary={model:'illustrative',scenario,profile:mode,width:world.width,height:world.height,
-    levels:state.columns[0].temperatureK.length,timeS:result.state.timeS,steps,budget,forcingJm2,energyResidualJm2,volatileResidualKgM2,
+    startS:state.timeS,levels:state.columns[0].temperatureK.length,timeS:result.state.timeS,steps,budget,forcingJm2,energyResidualJm2,volatileResidualKgM2,
     ...(segments===undefined?{}:{series})}
   if(!image)return {result:{climate:summary},cursor}
   const size=c.frame

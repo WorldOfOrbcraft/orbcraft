@@ -20,7 +20,7 @@ export interface OrbitalParameters {
 
 function checkOrbit(orbit: OrbitalParameters) {
   const {solarConstantWm2: s, obliquityDeg: o, eccentricity: e, perihelionLongitudeDeg: p} = orbit
-  if (!(s >= 0) || !(o >= 0 && o <= 180) || !(e >= 0 && e < 1) || !Number.isFinite(p)) throw RangeError('Invalid orbital parameters')
+  if (!Number.isFinite(s) || !(s >= 0) || !(o >= 0 && o <= 180) || !(e >= 0 && e < 1) || !Number.isFinite(p)) throw RangeError('Invalid orbital parameters')
 }
 
 /** 24-hour mean top-of-atmosphere insolation in W/m^2 at a latitude when the planet is at
@@ -31,6 +31,7 @@ function checkOrbit(orbit: OrbitalParameters) {
  * a/r = (1 + e cos(lambda - varpi)) / (1 - e^2). */
 export function dailyInsolation(latitudeDeg: number, solarLongitudeDeg: number, orbit: OrbitalParameters): number {
   checkOrbit(orbit)
+  if (!Number.isFinite(latitudeDeg) || Math.abs(latitudeDeg)>90 || !Number.isFinite(solarLongitudeDeg)) throw RangeError('Invalid solar coordinates')
   return insolation(latitudeDeg * rad, solarLongitudeDeg * rad, orbit)
 }
 
@@ -47,6 +48,8 @@ function insolation(phi: number, lambda: number, orbit: OrbitalParameters) {
 /** Solar longitude (radians) at a fraction of the orbital period after the vernal equinox (Kepler's equation). */
 export function solarLongitudeAt(fraction: number, orbit: OrbitalParameters): number {
   checkOrbit(orbit)
+  if (!Number.isFinite(fraction)) throw RangeError('Invalid orbit fraction')
+  fraction %= 1
   const e = orbit.eccentricity, varpi = orbit.perihelionLongitudeDeg * rad
   const anomaly = (v: number) => {const E = 2 * Math.atan(Math.sqrt((1 - e) / (1 + e)) * Math.tan(v / 2)); return E - e * Math.sin(E)}
   const M = anomaly(-varpi) + 2 * Math.PI * fraction
@@ -64,6 +67,9 @@ export function periodInsolation(latitudeDeg: number, orbit: OrbitalParameters, 
 
 function periodSamples(latitudeDeg:number,orbit:OrbitalParameters,periods:number,samples:number,cached?:Float64Array){
   checkOrbit(orbit)
+  if (!Number.isFinite(latitudeDeg) || Math.abs(latitudeDeg)>90) throw RangeError('Invalid latitude')
+  if (!Number.isSafeInteger(periods) || !Number.isSafeInteger(samples) || periods<1 || samples<1 || periods*samples>60000000)
+    throw RangeError('Expected positive integer counts and at most 60000000 insolation samples')
   const out: number[] = []
   for (let p = 0; p < periods; p++) {
     let sum = 0
@@ -156,6 +162,7 @@ export function illustrativeClimate(grid: ElevationGridView, options: Illustrati
   const {orbit, seaLevelM = 0, periods = 12, albedo = .3, olrA = 203.3, olrB = 2.09, heatTransport = .6, lapseRateKPerM = .0065, oceanSeasonality = .3, landSeasonality = 1, continentalityKm = 800,
     precipitationMmPerYear = 1000, windCells = 3, rainBeltFollow = .5, rechargeKm = 500, rainoutKm = 5000, orographicGain = 1.5, orographicLoss = .6, edgeMoisture = 1} = options
   checkOrbit(orbit)
+  if (!(albedo>=0 && albedo<=1 && heatTransport>=0 && heatTransport<=1)) throw RangeError('Expected albedo and heat transport in [0,1]')
   if (!Number.isInteger(periods) || periods < 1 || !(olrB > 0) || !(continentalityKm > 0) || !(rechargeKm > 0) || !(rainoutKm > 0) || !Number.isInteger(windCells) || windCells < 1) throw RangeError('Invalid climate options')
   const g = sphereGridGeometry(grid, options.radiusM), {width, height, columns} = g, n = width * height
   const values = grid.values, noData = grid.noData

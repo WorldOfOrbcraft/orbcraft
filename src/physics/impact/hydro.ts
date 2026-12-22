@@ -1,7 +1,7 @@
 /** Fixed-h, free-boundary 3D hydrodynamics. All coordinates and energies in SI. */
 import {energyFromPressure, evaluateEOS, type ImpactEOS} from './eos'
 import {seedStrataParticles, strataPressureAt, type StrataModel, type StrataSeedOptions} from './strata'
-import {createSphPairSearch3, sphDensity3, sphPairsPacked3, sphSlope3} from './sph3'
+import {createSphPairSearch3, sphDensity3, sphGridEligible3, sphPairsPacked3, sphSlope3} from './sph3'
 import {treeAcceleration} from './treeGravity'
 import type {ImpactCheckpoint, ImpactVector} from './offline'
 
@@ -77,6 +77,8 @@ function sample(s:HydroState, search?:PairSearch) {
   for(const q of p) if(!positive(q.massKg)||!finite3(q.positionM)||!finite3(q.velocityMs)||
     !Number.isInteger(q.material)||!s.materials[q.material]||!Number.isFinite(q.energyJkg)||q.energyJkg<0)
     throw RangeError('Invalid hydrodynamic particle')
+  for(const q of p) if(!sphGridEligible3(q.positionM,h))
+    throw RangeError('Hydrodynamic particle outside SPH grid range; translate coordinates or increase h')
   const positions=p.map(q=>q.positionM)
   const pairs=search ? search(positions) : sphPairsPacked3(positions,h)
   const rho=sphDensity3(positions,p.map(q=>q.massKg),h,pairs)

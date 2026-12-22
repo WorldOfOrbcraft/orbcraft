@@ -50,9 +50,11 @@ export function advanceFlow(input:AgentData,previous?:HydroCursor,contact?:Agent
     const summary = {
       model:'3D fixed-h ideal gas SPH, unrelaxed spheres, no material strength or spin',
       profile,resolution,contactTimeS,startS:start.timeS,timeS:state.timeS,steps:state.steps-start.steps,
-      stepBudget:budget,particleCount:count,hM:state.hM,eos:state.materials[0],viscosity:state.viscosity,
+      stepBudget:budget,maxStepS,particleCount:count,hM:state.hM,eos:state.materials[0],viscosity:state.viscosity,
       selfGravity:state.gravity!==0,initial,final:totals,energyDeltaJ:totals.totalJ-initial.totalJ,
       momentumDeltaKgMps:totals.momentumKgMps.map((v,i)=>v-initial.momentumKgMps[i]),
+      massDeltaKg:totals.massKg-initial.massKg,
+      angularMomentumDeltaKgM2ps:totals.angularMomentumKgM2ps.map((v,i)=>v-initial.angularMomentumKgM2ps[i]),
       peakPressurePa:Math.max(...values.map(v=>v.pressurePa)),
       ...(particles && {particles:state.particles.map((p,i)=>({...p,...values[i]}))}),
     }

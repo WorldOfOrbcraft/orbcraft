@@ -45,7 +45,9 @@ rtk proxy node scripts/agent.mjs batch docs/examples/agent-science.jsonl --dir .
 
 用 `node scripts/agent.mjs batch docs/examples/agent-continuation.jsonl --dir ./continuation-output` 运行[续算与碰撞示例](examples/agent-continuation.jsonl)。实际调用请读取响应的引用，勿自行推算编号。
 
-- **续算引力**。把上次的 `gravity.ref` 放进 `gravity.from`，指定本段 `durationS`，可调整 samples 和 span。沿用上段末尾的位置、速度和精度。startS、timeS 是累计物理秒，轨迹及漂移诊断只覆盖本段。与整段积分对比时请保持相同的步长。
+- **续算引力**。把上次的 `gravity.ref` 放进 `gravity.from`，指定本段 `durationS`，可调整 samples、span 和 stepsPerSample。startS、timeS 是累计物理秒，轨迹及漂移诊断只覆盖本段。
+- **独立调整积分精度**。gravity 和 collision 的 `stepsPerSample` 为相邻两帧间的积分步数，离线默认 16、实时默认 4，只能增加至 64。引力续算默认继承。对照实验保持 `durationS / ((samples - 1) * stepsPerSample)` 一致，例如 5 帧每段 32 步和 9 帧每段 16 步。
+- **跨会话重启引力**。指定 `gravity.finalBodies:true`，即使 compact 为 true 也返回含位置与速度的末态。新会话将返回的数组传给 `gravity.bodies`，同时传入 span、samples、durationS、profile 和 stepsPerSample。新会话的时钟从零开始，原引用不跨会话。
 - **续算气候**。首次设 `climate.retain:true`，之后传 `climate.from`，只允许另传 durationS、segments 和 image。普通查询和失败请求保留续算点。新续算点替换旧点。引用仅在本会话有效，不随场景撤销恢复，也不能交给 eval。
 - **碰撞**。用正质量球体和 `collision.mode` 选择 bounce、merge 或 shatter。查看 events、finalBodies 和 diagnostics。身份稳定时可用 `eval.from` 回放完整轨迹。碎裂默认产生四块仅受引力影响的碎片。设 `fragments:"keep"` 开启二次接触，`splitSpeedMps` 控制碎裂速度阈值，`maxFragments` 限制每次生成数量（2–16）。默认按初代最小碎片质量限制级联，可用 `minFragmentMassKg` 指定下限。事件中的 fragmentFloor 表示阻止碎裂的质量下限。该模型未求解材料断裂。
 - **天体数量变化**。参见[碎片示例](examples/agent-fragments.jsonl)。设 `collision.snapshots:true` 保存各采样点，用顶层 `compact:true` 省略整组快照。用 `inspect` 的 `collision:{from,sample}` 读取物理状态，用 `eval` 的 `{from,sample}` 导入静止场景。sample 从 0 开始，末帧为 snapshotCount 减一。原始速度保存在快照中。最多 128 个在场天体，场景最多显示 64 个，超限拒绝导入。下一次不同的成功碰撞求解会替换记录。

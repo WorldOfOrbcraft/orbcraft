@@ -10,6 +10,13 @@ const CELL_SLACK = 1+1e-9
 /** Largest |coordinate|/cell kept in the grid; beyond it floor() cannot resolve neighbouring cells and the particle is not paired. */
 const MAX_CELL_INDEX = 2**40
 
+/** Whether a finite point can participate in the pair-search grid for this h. */
+export function sphGridEligible3(p:readonly number[],h:number):boolean {
+  const cell=SPH_SUPPORT*h*CELL_SLACK
+  return validPoint(p) && Number.isFinite(cell) && cell>0 &&
+    p.slice(0,3).every(x=>Math.abs(Math.floor(x/cell))<=MAX_CELL_INDEX)
+}
+
 /** A vector field sample or a position: three components. */
 export type SphVec3 = readonly number[]
 

@@ -119,7 +119,7 @@ export class ScienceSession {
     record(input,'gravity')
     let request = input, startS = 0
     if (input.from !== undefined) {
-      fields(input,['from','durationS','samples','span'],'gravity continuation')
+      fields(input,['from','durationS','samples','span','stepsPerSample','finalBodies'],'gravity continuation')
       if (!this.gravity || input.from !== this.tracks.gravity?.ref) expired()
       const {from:_, ...next} = input
       request = {...this.gravity.cursor, ...next}

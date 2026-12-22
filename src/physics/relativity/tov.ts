@@ -108,7 +108,7 @@ export interface TovSolution {
   surfaceRedshift: number
   /** ∫ 4π r² ρ_e/√(1 − 2Gm/(rc²)) dr − M, kg: the gravitational binding in energy-density terms (not baryon mass). */
   properMassExcessKg: number
-  /** Largest (dP/dε)^{1/2}/c over the recorded points (Infinity for incompressible matter). */
+  /** Largest (dP/dε)^{1/2}/c at the centre, accepted radial points and surface (Infinity for incompressible matter). */
   maxSoundSpeedRatio: number
   /** maxSoundSpeedRatio ≤ 1. */
   causal: boolean
@@ -226,13 +226,28 @@ export function solveTov(eos: TovEquationOfState, centralPressurePa: number, opt
     return {y5, err}
   }
 
-  const rs: number[] = [], Ps: number[] = [], ms: number[] = [], phis: number[] = [], mps: number[] = []
-  const push = (rr: number, yy: Float64Array) => { rs.push(rr); Ps.push(yy[0] > 0 ? yy[0] : 0); ms.push(yy[1]); phis.push(yy[2]); mps.push(yy[3]) }
-  if (record) push(r, y)
+  const rs: number[] = [], Ps: number[] = [], energies: number[] = []
+  const ms: number[] = [], phis: number[] = [], mps: number[] = []
+  let maxCs = soundSpeedRatioOf(eos, Pc), maxPE = Pc / epsC
+  const sample = (rr: number, yy: Float64Array) => {
+    const P = Math.max(0, yy[0])
+    const e = energyOf(eos, P, 'profile')
+    if (e > 0) maxPE = Math.max(maxPE, P / e)
+    if (P > 0) maxCs = Math.max(maxCs, soundSpeedRatioOf(eos, P))
+    if (record) {
+      rs.push(rr)
+      Ps.push(P)
+      energies.push(e)
+      ms.push(yy[1])
+      phis.push(yy[2])
+      mps.push(yy[3])
+    }
+  }
   const lastState = () => ({radiusM: r, pressurePa: y[0], massKg: y[1]})
 
   let h = r0, steps = 0, rejected = 0, surfaceY: Float64Array | undefined, surfaceR = 0
   if (!(1 - 2 * G * y[1] / (r * C2) > 0)) throw new TovError('horizon', 'the series start is inside its horizon', lastState())
+  sample(r, y)
   while (!surfaceY) {
     if (steps >= maxSteps) throw new TovError('step-limit', `${maxSteps} steps without reaching the surface`, lastState())
     if (r >= maxRadius) throw new TovError('no-surface', `P = ${y[0]} Pa is still above the surface pressure ${surfaceP} Pa at ${maxRadius} m`, lastState())
@@ -260,31 +275,21 @@ export function solveTov(eos: TovEquationOfState, centralPressurePa: number, opt
       break
     }
     r += h; y = t.y5; steps++
-    if (record) push(r, y)
+    sample(r, y)
     h *= Math.min(5, Math.max(.2, .9 * Math.max(t.err, 1e-10) ** -.2))
   }
   steps++
 
   const R = surfaceR, M = surfaceY[1], Mp = surfaceY[3]
-  if (record) push(R, surfaceY)
   const twoGM = 2 * G * M / (R * C2)
   if (!(twoGM < 1)) throw new TovError('horizon', `2GM/(Rc²) = ${twoGM} at the surface`, lastState())
+  sample(R, surfaceY)
   // Φ is integrated from an arbitrary zero at the centre; shift it so the lapse matches Schwarzschild at R.
   const shift = .5 * Math.log(1 - twoGM) - surfaceY[2]
-  const n = rs.length
   const profile: TovProfile = {
-    radiusM: Float64Array.from(rs), pressurePa: Float64Array.from(Ps), energyDensityJm3: new Float64Array(n),
+    radiusM: Float64Array.from(rs), pressurePa: Float64Array.from(Ps), energyDensityJm3: Float64Array.from(energies),
     enclosedMassKg: Float64Array.from(ms), metricPotential: Float64Array.from(phis, (v) => v + shift), properMassKg: Float64Array.from(mps),
   }
-  let maxCs = 0, maxPE = 0
-  const sample = record ? n : 0
-  for (let i = 0; i < sample; i++) {
-    const P = profile.pressurePa[i], e = energyOf(eos, P, 'profile')
-    profile.energyDensityJm3[i] = e
-    if (e > 0) maxPE = Math.max(maxPE, P / e)
-    if (P > 0) maxCs = Math.max(maxCs, soundSpeedRatioOf(eos, P))
-  }
-  if (!record) { maxCs = Math.max(soundSpeedRatioOf(eos, Pc), 0); maxPE = Pc / epsC }
   const causal = maxCs <= 1 + 1e-9
   if (!causal && options.requireCausal) throw new TovError('acausal', `(dP/dε)^½ reaches ${maxCs}·c`, lastState())
 
@@ -407,7 +412,7 @@ export function tovSequence(eos: TovEquationOfState, centralPressuresPa: ArrayLi
   for (let i = 0; i < centralPressuresPa.length; i++) {
     const Pc = centralPressuresPa[i]
     try {
-      const {profile: _profile, ...solution} = solveTov(eos, Pc, {...options, record: options.requireCausal ? true : false})
+      const {profile: _profile, ...solution} = solveTov(eos, Pc, {...options, record: false})
       points.push({centralPressurePa: Pc, solution})
     } catch (error) {
       if (!(error instanceof TovError)) throw error

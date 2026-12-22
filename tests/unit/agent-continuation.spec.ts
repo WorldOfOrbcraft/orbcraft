@@ -45,3 +45,31 @@ test('climate checkpoints survive independent queries and invalid continuations'
   expect(await a.call('inspect',{climate:next})).toEqual(reply)
   expect(await a.call('inspect',{climate:{...next,durationS:1}})).toMatchObject({ok:false})
 })
+
+test('refinement is independent of playback samples and the final bodies restart exactly',async()=>{
+  const a=createOrbcraftAgent()
+  const request={...gravity,durationS:60,samples:5,stepsPerSample:32,finalBodies:true}
+  const solve=(g:object)=>a.call('inspect',{gravity:g,compact:true})
+  for(const value of [4,16.5,65,null]) expect(await solve({...request,stepsPerSample:value})).toMatchObject({ok:false})
+  const start=await solve(request)
+  if(!start.ok) throw Error(start.message)
+  const {finalBodies}=start.gravity as {finalBodies:object[]}
+  const next=await solve({from:'gravity-1',durationS:60,finalBodies:true})
+  expect(next).toMatchObject({gravity:{stepsPerSample:32,steps:128}})
+  const restart=await solve({...request,bodies:finalBodies,profile:'realtime',samples:9,stepsPerSample:16})
+  if(!next.ok||!restart.ok) throw Error('restart failed')
+  expect((restart.gravity as {finalBodies:unknown}).finalBodies).toEqual((next.gravity as {finalBodies:unknown}).finalBodies)
+  const collision={...request,bodies:[-5,5].map(x=>({name:String(x),color:'#abcdef',radius:1,massKg:1,x}))}
+  const {finalBodies:_,...settings}=collision
+  expect(await a.call('inspect',{collision:settings})).toMatchObject({collision:{steps:128}})
+  expect(await a.call('inspect',{collision:{...settings,stepsPerSample:4}})).toMatchObject({ok:false})
+})
+
+test('sub-resolution climate requests preserve the checkpoint',async()=>{
+  const a=createOrbcraftAgent()
+  const run=(climate:object)=>a.call('inspect',{climate})
+  expect(await run({profile:'realtime',retain:true,durationS:60})).toMatchObject({climate:{startS:0,timeS:60}})
+  expect(await run({from:'climate-1',durationS:1e-30})).toMatchObject({ok:false,code:'invalid_input'})
+  expect(await run({from:'climate-1',durationS:60})).toMatchObject({climate:{startS:60,timeS:120}})
+  expect(await a.call('inspect',{tetra:{durationS:8e-5}})).toMatchObject({tetra:{integration:{steps:160}}})
+})
