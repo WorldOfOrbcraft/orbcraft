@@ -52,7 +52,7 @@ export class ScienceSession {
       const {track,snapshot} = this.sample(ref,index === 'all' ? 0 : index)
       record(track.input,'collision')
       const {collisionFrame,collisionPlayback} = await import('./collisionFrame')
-      if (index === 'all') return collisionPlayback(track.snapshots!,track.summary.initialBodies,track.input.span,track.summary.profile)
+      if (index === 'all') return collisionPlayback(track.snapshots!,track.summary,track.input.span)
       return collisionFrame(snapshot,track.summary.initialBodies,track.input.span,track.summary.profile)
     }
     if (this.tracks.collision?.ref === ref && !this.tracks.collision.scene && this.tracks.collision.snapshots)

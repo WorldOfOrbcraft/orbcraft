@@ -97,6 +97,8 @@ export interface CollisionOptions {
   passiveIds?: readonly number[]
   /** Capture both centres and incoming velocities at swept contact. Off by default, also in predictions. */
   captureContact?: boolean
+  /** Capture surviving bodies immediately after contact response. Off by default. */
+  captureOutgoing?: boolean
   /**
    * Decide each free contact with the scaling laws of gravity-dominated bodies (disruption.ts, Leinhardt and Stewart
    * 2012) instead of `splitSpeed` and `merge`: merge below the mutual escape speed, hit-and-run for grazing contacts
@@ -204,6 +206,8 @@ export interface OrbitalImpact {
   fragments: OrbitalBody[]
   /** Independent snapshots, before restitution, merging or fragmentation. */
   incoming?: readonly [OrbitalBody, OrbitalBody]
+  /** Independent snapshots at contact after response. Shatter outputs are in `fragments`. */
+  outgoing?: readonly OrbitalBody[]
   kind: OrbitalImpactKind
   /** Approach speed along the line of centres at contact, L/s (>= 0). */
   normalSpeed: number
@@ -233,7 +237,7 @@ export interface CollisionStep {
 
 interface Settings {
   gravity: number, softening: number, soft2: number, restitution: number, splitSpeed: number, minFragments: number, maxFragments: number
-  seed: number, merge: boolean, ejecta: number, captureContact: boolean
+  seed: number, merge: boolean, ejecta: number, captureContact: boolean, captureOutgoing: boolean
   /** minFragmentMass as a number; -1 for 'lineage'. */
   fragmentFloor: number
   fields: readonly OrbitalField[]
@@ -334,7 +338,7 @@ function settings(o: CollisionOptions = {}): Settings {
     mergeRules = {exclude: test, identity}
   }
   return {gravity, softening, soft2: softening * softening, restitution, splitSpeed, minFragments: Math.min(5, maxFragments), maxFragments, seed, merge, ejecta, fields, captureContact: !!o.captureContact, disruption,
-    fragmentFloor: minFragmentMass === 'lineage' ? -1 : minFragmentMass,
+    captureOutgoing: !!o.captureOutgoing, fragmentFloor: minFragmentMass === 'lineage' ? -1 : minFragmentMass,
     passiveMode, passiveParam, activeTree, activeSymmetric, absorb: passiveContact === 'merge', mergeRules, remnant: !!disruption?.remnant}
 }
 
@@ -1068,6 +1072,7 @@ function step(w: World, s: Settings, dt: number, impacts: OrbitalImpact[], watch
       r[keep] = Math.cbrt(r[i] ** 3 + r[j] ** 3); alive[gone] = 0
       w.id[keep] = identity
       impact.kind = 'merge'; impact.merged = identity
+      if (s.captureOutgoing) impact.outgoing = [readBody(w, keep)]
       schedule(w, heap, keep, c.time, dt, absorb, barred)
       continue
     }
@@ -1111,6 +1116,7 @@ function step(w: World, s: Settings, dt: number, impacts: OrbitalImpact[], watch
         // The remnant is singled out unless debrisShares fell back to equal shares (docs/sim-0300.md §5).
         if (plan && s.remnant && (plan.length === 1 || (plan.length - 1) * impact.disruption!.largestFraction >= 1 - impact.disruption!.largestFraction)) impact.remnant = impact.fragments[0].id
         alive[i] = alive[j] = solid[i] = solid[j] = 0
+        if (s.captureOutgoing) impact.outgoing = []
         continue
       }
     }
@@ -1121,12 +1127,14 @@ function step(w: World, s: Settings, dt: number, impacts: OrbitalImpact[], watch
       if (z) {z[keep] = (m[i] * z[i] + m[j] * z[j]) / M; vz![keep] = (m[i] * vz![i] + m[j] * vz![j]) / M}
       r[keep] = Math.cbrt(r[i] ** 3 + r[j] ** 3); m[keep] = M; alive[gone] = solid[gone] = 0
       impact.kind = 'merge'; impact.merged = w.id[keep]
+      if (s.captureOutgoing) impact.outgoing = [readBody(w, keep)]
       schedule(w, heap, keep, c.time, dt, absorb, barred)
       continue
     }
     const impulse = (1 + s.restitution) * normalSpeed * mu
     if (!fixed[i]) {vx[i] -= impulse * dx / m[i]; vy[i] -= impulse * dy / m[i]; if (z) vz![i] -= impulse * dz / m[i]}
     if (!fixed[j]) {vx[j] += impulse * dx / m[j]; vy[j] += impulse * dy / m[j]; if (z) vz![j] += impulse * dz / m[j]}
+    if (s.captureOutgoing) impact.outgoing = [readBody(w, i), readBody(w, j)]
     schedule(w, heap, i, c.time, dt, absorb, barred); schedule(w, heap, j, c.time, dt, absorb, barred)
   }
   for (let i = 0; i < n; i++) if (alive[i]) moveTo(w, i, dt)

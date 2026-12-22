@@ -113,7 +113,8 @@ test('captures live body states at every sample only when requested', async () =
     expect(baseline).not.toHaveProperty('snapshots')
     expect(await inspect({mode, snapshots: false})).toEqual(baseline)
     const {snapshots, ...collision} = await inspect({mode, snapshots: true})
-    expect(collision).toEqual(baseline)
+    const events = (collision.events as AgentData[]).map(({incoming,outgoing,beforeSample,...event})=>event)
+    expect(baseline).toEqual({...collision,events})
     const frames = snapshots as {timeS: number, bodies: AgentData[]}[]
     expect(frames.map(frame => frame.timeS)).toEqual([0, 1, 2])
     expect(frames.map(frame => frame.bodies.map(body => body.id))).toEqual(expected)

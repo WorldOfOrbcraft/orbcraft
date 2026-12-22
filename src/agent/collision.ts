@@ -28,14 +28,15 @@ function bodyState({id, mass, radius, x, y, z = 0, vx, vy, vz = 0}: OrbitalBody)
   return {id, massKg: mass, radius, x, y, z, vx, vy, vz}
 }
 
-function eventAt(impact: OrbitalImpact, startS: number) {
-  const {kind, a, b, x, y, z = 0, speed, normalSpeed, energy, merged, fragments, fragmentFloor} = impact
+function eventAt(impact: OrbitalImpact, startS: number, sample: number) {
+  const {kind, a, b, x, y, z = 0, speed, normalSpeed, energy, merged, fragments, fragmentFloor, incoming, outgoing} = impact
   const timeS = startS + impact.time
   if (![timeS, x, y, z, speed, normalSpeed, energy].every(Number.isFinite))
     invalid('Collision integration produced an invalid event')
   return {kind, a, b, timeS, positionM: [x, y, z], speedMps: speed, normalSpeedMps: normalSpeed,
     energyJ: energy, fragments: fragments.map(bodyState), ...(merged === undefined ? {} : {merged}),
-    ...(fragmentFloor === undefined ? {} : {fragmentFloor})}
+    ...(fragmentFloor === undefined ? {} : {fragmentFloor}),
+    ...(incoming && {beforeSample:sample, incoming: incoming.map(bodyState)}), ...(outgoing && {outgoing: outgoing.map(bodyState)})}
 }
 
 function measure(bodies: readonly OrbitalBody[]) {
@@ -118,7 +119,8 @@ export async function inspectCollision(input: unknown): Promise<AgentData> {
   const initialBodies = state.map(body => ({...bodyState(body), name: bodies[body.id].name, color: bodies[body.id].color}))
   const initial = measure(state)
   const stepper = createCollisionStepper(state, {gravity: G, restitution: 1, merge: mode === 'merge',
-    splitSpeed: mode === 'shatter' ? splitSpeed : Infinity, minFragmentMass, maxFragments, fragments})
+    splitSpeed: mode === 'shatter' ? splitSpeed : Infinity, minFragmentMass, maxFragments, fragments,
+    captureContact: captureSnapshots, captureOutgoing: captureSnapshots})
   const events: ReturnType<typeof eventAt>[] = []
   const snapshots = captureSnapshots ? [{timeS: 0, bodies: state.map(bodyState)}] : undefined
   let snapshotBodies = snapshots ? state.length : 0
@@ -139,7 +141,7 @@ export async function inspectCollision(input: unknown): Promise<AgentData> {
       if (impacts.length && stepper.size > maxLiveBodies) invalid('Collision live body budget exceeded')
       const startS = ((sample - 1) * stepsPerSample + substep) * stepS
       for (const impact of impacts) {
-        events.push(eventAt(impact, startS))
+        events.push(eventAt(impact, startS, sample))
         stableIdentities &&= impact.kind === 'bounce'
       }
     }

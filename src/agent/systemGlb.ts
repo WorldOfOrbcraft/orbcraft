@@ -130,7 +130,7 @@ export function systemGlb(scene: SystemScene, animated: boolean): Uint8Array {
           front=Math.max(front,pz+radius)
         })
         const bufferView=blocks.push({data:times})-1
-        input=accessors.push({bufferView,componentType:5126,count:times.length,type:'SCALAR',min:[0],max:[times[times.length-1]]})-1
+        input=accessors.push({bufferView,componentType:5126,count:times.length,type:'SCALAR',min:[times[0]],max:[times[times.length-1]]})-1
       }
       const bufferView = blocks.push({data:translations}) - 1
       const output = accessors.push({bufferView, componentType: 5126, count: translations.length/3, type: 'VEC3'}) - 1

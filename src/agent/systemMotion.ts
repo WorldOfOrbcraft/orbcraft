@@ -8,6 +8,7 @@ export function activeAt(body:SystemBody,time:number) {
 export function position(body:SystemBody,time:number): [number,number,number] {
   const track=body.track
   if (!track) return [body.x+time*body.vx,body.y+time*body.vy,body.z+time*body.vz]
+  if (time < track[0][0]) return [track[0][1],track[0][2],track[0][3]]
   let lo=0, hi=track.length-1
   while (hi-lo>1) {
     const mid=(lo+hi)>>>1

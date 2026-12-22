@@ -52,40 +52,78 @@ export function collisionFrame(snapshot: unknown, initialBodies: unknown, span: 
 type Sample = [number,number,number,number]
 type Life = {name:string;color:string;radius:number;startS:number;endS?:number;track:Sample[]}
 
-/** Internal solver snapshots only. Give every sample at least one output frame. */
-export function collisionPlayback(snapshots:unknown[],initialBodies:unknown,span:unknown,profile:unknown):AgentData {
-  const identify = identities(initialBodies)
+type State = {id:number;radius:number;x:number;y:number;z:number}
+type Contact = {timeS:number;beforeSample:number;kind:string;incoming:State[];outgoing:State[];fragments:State[]}
+
+// Float32 is the time resolution shared with GLB. A later state at the
+// same representable instant replaces the earlier one, never a duplicate key.
+function key(life:Life,t:number,{x,y,z}:State) {
+  const track = life.track, last = track[track.length-1]
+  if (last && Math.fround(last[0]) === Math.fround(t)) {
+    last[1]=x; last[2]=y; last[3]=z
+  } else track.push([t,x,y,z])
+}
+
+/** Merge the ordered contact log and snapshots in a single pass. */
+export function collisionPlayback(snapshots:unknown[],summary:AgentData,span:unknown):AgentData {
+  const identify = identities(summary.initialBodies)
   const fps = 24, stride = Math.max(1,Math.round(4*fps/snapshots.length))
   const duration = snapshots.length*stride/fps
+  const lastTime = (snapshots.length-1)*stride/fps
+  const events = summary.events as Contact[]
   const bodies:Life[] = []
   const live = new Map<number,Life>()
-  const seen = new Set<number>()
+  function begin(state:State,t:number,merged=false) {
+    const life:Life = {...identify(state.id,merged),radius:state.radius,startS:t,track:[]}
+    live.set(state.id,life)
+    bodies.push(life)
+    key(life,t,state)
+  }
+  function current(id:number) {
+    const life = live.get(id)
+    if (!life) throw new AgentFault('invalid_input','Collision recording has inconsistent body identities')
+    return life
+  }
+  let next = 0
   for (const [i,raw] of snapshots.entries()) {
     const t = i*stride/fps
-    const snapshot = raw as {bodies:{id:number;radius:number;x:number;y:number;z:number}[]}
-    seen.clear()
-    for (const {id,radius,x,y,z} of snapshot.bodies) {
-      seen.add(id)
-      let life = live.get(id)
-      if (!life || life.radius !== radius) {
-        if (bodies.length >= 64)
-          throw new AgentFault('invalid_input','Playback exceeds 64 body lifetimes. Select a single sample instead.')
-        if (life) life.endS = t
-        life = {...identify(id,!!life),radius,startS:t,track:[]}
-        if (i) life.track.push([0,x,y,z])
-        live.set(id,life)
-        bodies.push(life)
+    const snapshot = raw as {timeS:number;bodies:State[]}
+    if (!i) {
+      for (const state of snapshot.bodies) begin(state,0)
+      continue
+    }
+    // A contact at the start of a step can share the previous sample's
+    // timestamp. Respect solver order even when the two times round alike.
+    while (next < events.length && events[next].beforeSample === i) {
+      const e = events[next]
+      const at = e.timeS/(summary.durationS as number)*lastTime
+      const time = Math.min(t,Math.max((i-1)*stride/fps,at))
+      for (const state of e.incoming) {
+        const life = current(state.id)
+        key(life,time,state)
+        if (e.kind !== 'bounce') {
+          life.endS = time
+          live.delete(state.id)
+        }
       }
-      life.track.push([t,x,y,z])
+      if (e.kind === 'bounce') {
+        for (const state of e.outgoing) key(current(state.id),time,state)
+      } else {
+        for (const state of e.kind === 'merge' ? e.outgoing : e.fragments)
+          begin(state,time,e.kind === 'merge')
+      }
+      next++
     }
-    for (const [id,life] of live) if (!seen.has(id)) {
-      life.endS = t
-      live.delete(id)
-    }
+    for (const state of snapshot.bodies) key(current(state.id),t,state)
   }
-  for (const {track} of bodies) {
+  // Coincident contacts can consume an intermediate product immediately.
+  // Such products remain in the event log but have no display interval.
+  const visible = bodies.filter(b=>b.endS===undefined || Math.fround(b.startS)<Math.fround(b.endS))
+  if (visible.length > 64)
+    throw new AgentFault('invalid_input','Playback exceeds 64 body lifetimes. Select a single sample instead.')
+  for (const {track} of live.values()) {
     const [,x,y,z] = track[track.length-1]
     track.push([duration,x,y,z])
   }
-  return {profile,span,bodies,duration,fps}
+  return {profile:summary.profile,span,bodies:visible,duration,fps}
 }

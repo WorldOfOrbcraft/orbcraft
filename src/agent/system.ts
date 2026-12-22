@@ -45,7 +45,8 @@ function normalize(input: AgentData): SystemScene {
         previous=t
         track.push([t,number(sample[1],-1e18,1e18,'x'),number(sample[2],-1e18,1e18,'y'),number(sample[3],-1e18,1e18,'z')])
       }
-      if (track[0][0]!==0 || previous!==duration) invalid('Track must span time 0 to duration')
+      if ((track[0][0]!==0 && track[0][0]!==start) || (previous!==duration && previous!==end))
+        invalid('Track must span the body lifetime or the full clip')
       if (['vx','vy','vz'].some(key=>component(key)!==0)) invalid('Use either track or velocity')
       for (const [i,key] of ['x','y','z'].entries())
         if (b[key]!==undefined && component(key)!==track[0][i+1]) invalid('Initial position disagrees with track')
