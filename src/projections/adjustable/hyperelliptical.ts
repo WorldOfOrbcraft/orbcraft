@@ -27,8 +27,8 @@ function simpson(
 
 function buildShape(alpha: number, k: number) {
   const elliptic = (t: number) => alpha + (1 - alpha) * pow(1 - pow(t, k), 1 / k)
+  const fa = elliptic(0)
   const integral = (t: number) => {
-    const fa = elliptic(0)
     const fm = elliptic(0.5 * t)
     const fb = elliptic(t)
     return simpson(elliptic, 0, t, fa, fm, fb, (fa + 4 * fm + fb) * t / 6, 1e-4, 1)
@@ -59,16 +59,53 @@ function buildShape(alpha: number, k: number) {
   const scale = 2 * ordinate(1) / PI * normalization
   function raw(gamma: number): GeoRawProjection {
     const ratio = scale / gamma
+    // Allocate only for sustained use. The slot is a hint, never a rounded
+    // coordinate: collisions fall through to the original double calculation.
+    let forwardRows: Float64Array | undefined, inverseRows: Float64Array | undefined
+    // Probe again after a run of unique points, so changing from vector to
+    // raster work restores row reuse without a new projection instance.
+    let forwardMisses = -31, inverseMisses = -31
     const forward: GeoRawProjection = (lambda, phi) => {
-      const ordinateValue = ordinate(abs(sin(phi)))
-      const y = ordinateValue / ratio
-      return [elliptic(ordinateValue) * lambda, phi >= 0 ? y : -y]
+      if (forwardMisses < 0) {
+        forwardMisses++
+        const value = ordinate(abs(sin(phi)))
+        const y = value / ratio
+        return [elliptic(value) * lambda, phi >= 0 ? y : -y]
+      }
+      forwardRows ??= new Float64Array(256 * 3).fill(NaN)
+      const i = ((phi * 80) & 255) * 3
+      if (forwardRows[i] === phi) {
+        forwardMisses = 0
+        return [forwardRows[i + 1] * lambda, forwardRows[i + 2]]
+      }
+      const value = ordinate(abs(sin(phi)))
+      const width = elliptic(value), y = phi >= 0 ? value / ratio : -(value / ratio)
+      forwardRows[i] = phi
+      forwardRows[i + 1] = width
+      forwardRows[i + 2] = y
+      if (++forwardMisses === 128) forwardMisses = -1024
+      return [width * lambda, y]
     }
     forward.invert = (x, y) => {
       y *= ratio
-      const absY = abs(y)
-      const phi = absY < 1 ? sign(y) * asin(integral(absY) * normalization) : NaN
-      return [x / elliptic(absY), phi]
+      if (inverseMisses < 0) {
+        inverseMisses++
+        const t = abs(y)
+        return [x / elliptic(t), t < 1 ? sign(y) * asin(integral(t) * normalization) : NaN]
+      }
+      inverseRows ??= new Float64Array(128 * 3).fill(NaN)
+      const absY = abs(y), i = ((absY * 128) & 127) * 3
+      if (inverseRows[i] === absY) {
+        inverseMisses = 0
+        return [x / inverseRows[i + 1], sign(y) * inverseRows[i + 2]]
+      }
+      const phi = absY < 1 ? asin(integral(absY) * normalization) : NaN
+      const width = elliptic(absY)
+      inverseRows[i] = absY
+      inverseRows[i + 1] = width
+      inverseRows[i + 2] = phi
+      if (++inverseMisses === 128) inverseMisses = -1024
+      return [x / width, sign(y) * phi]
     }
     return forward
   }
