@@ -1,0 +1,5 @@
+{"op":"inspect","compact":true,"collision":{"mode":"bounce","snapshots":true,"durationS":2,"samples":3,"span":8,"bodies":[{"name":"A","color":"#ff9933","radius":1,"massKg":10000,"x":-5,"vx":5},{"name":"B","color":"#33bbff","radius":1,"massKg":10000,"x":5,"vx":-5}]}}
+{"op":"inspect","voxel":{"from":"collision-1","event":0,"splitSpeedMps":2,"strengthA":1,"strengthB":2,"resolution":17}}
+{"op":"eval","from":"voxel-1","base":0,"name":"fracture","out":["json","glb","png"]}
+{"op":"inspect","plastic":{"material":{"density":2700,"bulkModulus":50000000000,"shearModulus":30000000000,"cohesion":100000000,"heatCapacity":900,"taylorQuinney":0.9},"segments":[{"durationS":0.01,"gradient":[0,1,0,0,0,0,0,0,0]},{"durationS":0.01,"gradient":[0,-1,0,0,0,0,0,0,0]}]}}
+{"op":"inspect","shock":{"benchmark":"sod","cells":256}}

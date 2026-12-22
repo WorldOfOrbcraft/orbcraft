@@ -47,7 +47,27 @@ const shatter = {
   minFragmentMassKg:{type:'number',minimum:0,maximum:1e40,description:'Omit to use lineage floors.'},
   maxFragments:{type:'integer',minimum:2,maximum:16},
 }
+const positive = {type:'number',exclusiveMinimum:0}
+const nonnegative = {type:'number',minimum:0}
+const profile = {enum:['offline','realtime']}
+const fraction = {...nonnegative,maximum:1}
+export const materialFields = {
+  density:positive,bulkModulus:positive,shearModulus:positive,cohesion:nonnegative,
+  frictionCoefficient:nonnegative,strengthLimit:nonnegative,heatCapacity:positive,
+  referenceTemperature:positive,meltTemperature:positive,thermalExponent:positive,
+  taylorQuinney:fraction,hardeningModulus:nonnegative,
+}
 const scienceInputs = {
+  plastic:schema({profile,material:schema(materialFields,['density','bulkModulus','shearModulus','cohesion']),
+    segments:{type:'array',minItems:1,maxItems:64,items:schema({durationS:positive,
+      gradient:{type:'array',minItems:9,maxItems:9,items:{type:'number'},description:'Row-major velocity gradient in 1/s.'}},
+      ['durationS','gradient'])}},['material','segments']),
+  shock:schema({profile,benchmark:{enum:['sod','lax','two-rarefaction','blast-left','blast-right','shock-collision',
+    'stationary-contact','vacuum-generation','stationary-shock','wall-reflection']},
+    cells:{type:'integer',minimum:16,maximum:512},fields:{type:'boolean'}},['benchmark']),
+  voxel:schema({profile,from:{type:'string'},event:{type:'integer',minimum:0,maximum:511},
+    splitSpeedMps:positive,strengthA:positive,strengthB:positive,resolution:{type:'integer',minimum:3,maximum:25},
+    maxFragments:{type:'integer',minimum:2,maximum:64},ejectaShare:fraction},['from','event','splitSpeedMps']),
   binary:schema({m1Kg:{type:'number',exclusiveMinimum:0},m2Kg:{type:'number',exclusiveMinimum:0},
     semiMajorAxisM:{type:'number',exclusiveMinimum:0},eccentricity:{type:'number',minimum:0,exclusiveMaximum:1}},
     ['m1Kg','m2Kg','semiMajorAxisM','eccentricity']),
@@ -92,7 +112,7 @@ export const agentTools = [
     inputSchema: schema({
       kind: {enum: ['planet', 'map', 'hex', 'system', 'gas'], description: 'New scene only. Default planet.'},
       preset: {enum: presetNames},
-      from: {type:'string',description:'Use the latest gravity.ref or collision.ref in this session as a new system scene.'},
+      from: {type:'string',description:'Use gravity.ref, collision.ref or a frozen voxel.ref in this session as a new system scene.'},
       sample:{oneOf:[sample,{const:'all'}],description:'Freeze one collision snapshot or replay all recorded samples.'},
       scene: {type: 'object'}, patch: {type: 'object', description: 'Arrays replace. Null restores a default.'},
       preview: {enum: ['single', 'quad', 'storyboard'], description: 'Return an image. Quad supports planet and gas. Storyboard supports planet, gas and system.'}, base, ...output,
@@ -149,6 +169,9 @@ export function agentSpec(topic = 'spec'): AgentData {
       operation:'inspect', models:structuredClone(scienceInputs),
       usage:'Supply one model per call. No scene or revision change. SI unless specified. Angles in radians.',
       purpose:{
+        plastic:'Single material point under successive velocity gradients. SI, stress in Pa, energy per volume.',
+        shock:'One-dimensional gas shock tube benchmark with reference errors. Request fields for spatial arrays.',
+        voxel:'Illustrative fracture of the incoming pair from a collision with snapshots:true. Use from and zero-based event. eval.from freezes the fragments.',
         orbit:'Elliptic Kepler equation. Mean anomaly to eccentric anomaly.',
         climate:'Illustrative evolution from scenario initial conditions. Optional segments and final temperature PNG.',
         gravity:'Integrate trajectories. Zero mass means a passive tracer. Continue with from and durationS.',

@@ -2,7 +2,7 @@
 
 碰撞记录可用 `{"op":"eval","from":"collision-1","sample":"all"}` 导入动态场景。天体的出现、消失和合并半径变化按求解器接触时刻切换。回放使用独立时钟，原始物理时间见事件与快照的 timeS。
 
-在独立包中运行 `node scripts/agent.mjs spec science` 查询七种计算模型的参数。用 `node scripts/agent.mjs batch docs/examples/agent-science.jsonl --dir ./science-output` 运行连续气候实验和牛顿引力回放。后者将物理时长压缩为四秒，CSV 时间为回放秒。紧凑模式省略轨迹数组。需要跨进程交接时请保存完整的 gravity.scene 与诊断。
+在独立包中运行 `node scripts/agent.mjs spec science` 查询十种计算模型的参数。用 `node scripts/agent.mjs batch docs/examples/agent-science.jsonl --dir ./science-output` 运行连续气候实验和牛顿引力回放。后者将物理时长压缩为四秒，CSV 时间为回放秒。紧凑模式省略轨迹数组。需要跨进程交接时请保存完整的 gravity.scene 与诊断。
 
 用 `node scripts/agent.mjs batch docs/examples/agent-continuation.jsonl --dir ./continuation-output` 试用续算。gravity.from 和 climate.from 推进同一会话的物理状态，eval.from 加载引力或碰撞回放。用 `node scripts/agent.mjs batch docs/examples/agent-fragments.jsonl --dir ./fragments-output` 试用二次碰撞。天体数量变化时，设 snapshots 为 true 记录快照，按从零开始的 sample 读取物理状态或导出静止场景。
 

@@ -3,8 +3,10 @@ import {AgentFault, fields, record, type AgentData} from './contracts'
 import type {ScienceModel} from './spec'
 
 type TrackModel = 'gravity' | 'collision'
-async function solve(model: Exclude<ScienceModel,TrackModel | 'climate'>, input: unknown): Promise<AgentData> {
+async function solve(model: Exclude<ScienceModel,TrackModel | 'climate' | 'voxel'>, input: unknown): Promise<AgentData> {
   switch (model) {
+    case 'shock': return (await import('./shock')).inspectShock(input)
+    case 'plastic': return (await import('./plastic')).inspectPlastic(input)
     case 'binary':
     case 'star':
     case 'relativity': return (await import('./relativity')).inspectRelativity({[model]: input})
@@ -37,7 +39,8 @@ export class ScienceSession {
   private checkpoint?: {ref:string; cursor:ClimateCursor}
   private gravity?: {cursor:GravityCursor; timeS:number}
   private tracks: Partial<Record<TrackModel, Track>> = {}
-  private sequence = {gravity:0, collision:0, climate:0}
+  private sequence = {gravity:0, collision:0, climate:0, voxel:0}
+  private experiments: Partial<Record<'shock'|'plastic'|'voxel',{input:unknown;result:AgentData}>> = {}
 
   private sample(ref:unknown, index:unknown) {
     const track = this.tracks.collision
@@ -48,6 +51,14 @@ export class ScienceSession {
   }
 
   async scene(ref:string, index?:unknown): Promise<AgentData> {
+    const voxel = this.experiments.voxel?.result.voxel
+    if (index === undefined && voxel) {
+      record(voxel,'voxel')
+      if (ref === voxel.ref) {
+        const {collisionFrame} = await import('./collisionFrame')
+        return collisionFrame({bodies:voxel.fragments},[],voxel.span,voxel.profile)
+      }
+    }
     if (index !== undefined) {
       const {track,snapshot} = this.sample(ref,index === 'all' ? 0 : index)
       record(track.input,'collision')
@@ -99,6 +110,30 @@ export class ScienceSession {
 
   async inspect(model:ScienceModel, input:unknown, compact:unknown): Promise<AgentData> {
     if (model === 'climate') return this.weather(input)
+    if (model === 'voxel' || model === 'shock' || model === 'plastic') {
+      const cached = this.experiments[model]
+      let result:AgentData
+      if (model === 'voxel') {
+        record(input,'voxel')
+        const {from,event,...settings} = input
+        const {track} = this.sample(from,0)
+        const events = track.summary.events as AgentData[]
+        if (typeof event !== 'number' || !Number.isInteger(event) || event < 0 || event >= events.length)
+          throw new AgentFault('invalid_input','Select an existing zero-based collision event')
+        if (cached && isDeepStrictEqual(cached.input,input)) return structuredClone(cached.result)
+        const {inspectVoxel} = await import('./voxel')
+        result = await inspectVoxel(settings,events[event].incoming)
+        record(result.voxel,'voxel result')
+        record(track.input,'collision')
+        Object.assign(result.voxel,{from,event,timeS:events[event].timeS,span:track.input.span,
+          ref:'voxel-'+ ++this.sequence.voxel})
+      } else {
+        if (cached && isDeepStrictEqual(cached.input,input)) return structuredClone(cached.result)
+        result = await solve(model,input)
+      }
+      this.experiments[model] = {input,result}
+      return structuredClone(result)
+    }
     if (model !== 'gravity' && model !== 'collision') return solve(model, input)
     if (compact !== undefined && typeof compact !== 'boolean')
       throw new AgentFault('invalid_input', 'Expected a boolean compact flag')

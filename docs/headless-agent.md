@@ -6,6 +6,12 @@
 
 # Orbcraft 无头模式
 
+**材料与冲击实验**。在独立包运行 `node scripts/agent.mjs batch docs/examples/agent-materials.jsonl --dir ./materials-output`。这三个实验独立运行，参数为演示值。
+
+- `voxel` 读取当前碰撞记录的 `incoming`，要求原请求启用 snapshots。from 指向 collision.ref，event 从零开始。相对强度和碎裂速度是人为设定，初始自旋为零。默认离线网格分辨率 11、最多 16 块，实时为 7 和 8。用 `eval.from` 加载 voxel.ref 可导出静态等体积球体。碎片编号仅在该事件内有效，原碰撞回放不会替换。平动能按入射质心系计算，自转能单列。
+- `plastic` 对单个材料点连续加载。密度为 kg/m³，模量、内聚强度与应力为 Pa，温度为 K。gradient 是按行展开的九分量速度梯度，单位 s⁻¹。各段继承应力、温度、塑性应变，能量收支单位 J/m³。最多 64 段、共 16384 个子步。离线和实时的应变增量上限分别为 0.0001、0.001。
+- `shock` 对一维理想气体冲击管做有限体积计算。默认离线二阶 256 格，实时一阶 96 格。用 fields 取空间数组，核对 shock.ok 和实际到达时间。解析对照为无限域黎曼解的数值单元平均，不能解释边界反射。
+
 **碰撞回放**。开启 snapshots 后，用 `{"op":"eval","from":"collision-1","sample":"all"}` 导入轨迹。回放默认 24 fps，物理时间从零线性映射到最后一个采样点，该点保持到片尾。轨迹在快照和碰撞事件之间线性插值，按求解器的接触时刻切换天体。事件 timeS 为物理秒，beforeSample 是该次接触之后记录的采样索引。incoming 和 outgoing 保存接触前后的状态，碎裂产物另见 fragments。
 
 每段生命区间占一个场景节点，最多 64 个。系统场景的 startS 含起点，endS 不含终点，均为回放秒。同一 GLB 单精度时刻内生灭的产物仅见于事件表。短于一帧的轨迹可能不会出现在视频中。
