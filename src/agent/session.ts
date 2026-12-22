@@ -168,7 +168,7 @@ export function createOrbcraftAgent({directory = 'orbcraft-out', fonts}: AgentOp
       }
       const model = scienceModels.find(key => args[key] !== undefined)
       if (model) {
-        fields(args, model === 'gravity' ? [model, 'base', 'compact'] : [model, 'base'], op)
+        fields(args, model === 'gravity' || model === 'collision' ? [model, 'base', 'compact'] : [model, 'base'], op)
         science ??= new (await import('./science')).ScienceSession()
         return science.inspect(model, args[model], args.compact)
       }
@@ -261,7 +261,7 @@ export function createOrbcraftAgent({directory = 'orbcraft-out', fonts}: AgentOp
     fields(args, ['kind', 'scene', 'preset', 'from', 'patch', 'base', 'preview', 'name', 'out', 'options'], op)
     if (args.from !== undefined) {
       fields(args, ['from','base','preview','name','out','options'], op)
-      if (typeof args.from !== 'string' || !science) invalid('Expected a current gravity.ref')
+      if (typeof args.from !== 'string' || !science) invalid('Expected a current simulation scene reference')
       args.scene = science.scene(args.from)
       args.kind = 'system'
     }

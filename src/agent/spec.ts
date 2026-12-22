@@ -29,6 +29,17 @@ const runGuide = {
 const schema = (properties: AgentData, required: string[] = []) => ({type: 'object', properties, required, additionalProperties: false})
 const distance = {type:'number', minimum:1e-6, maximum:1e18}
 const component = {type:'number', minimum:-1e18, maximum:1e18}
+function trajectoryFields(collision:boolean) {
+  return {
+    bodies:{type:'array', minItems:1, maxItems:64, items:schema({
+      name:{type:'string', minLength:1, maxLength:96}, color:{type:'string',pattern:'^#[0-9a-fA-F]{6}$'},
+      massKg:{type:'number',...(collision ? {exclusiveMinimum:0} : {minimum:0}),maximum:1e40}, radius:distance,
+      x:component,y:component,z:component,vx:component,vy:component,vz:component,
+    }, ['name','color','massKg','radius'])},
+    durationS:{type:'number',exclusiveMinimum:0,maximum:1e15},
+    samples:{type:'integer',minimum:2,maximum:256},span:distance,profile:{enum:['offline','realtime']},
+  }
+}
 const scienceInputs = {
   binary:schema({m1Kg:{type:'number',exclusiveMinimum:0},m2Kg:{type:'number',exclusiveMinimum:0},
     semiMajorAxisM:{type:'number',exclusiveMinimum:0},eccentricity:{type:'number',minimum:0,exclusiveMaximum:1}},
@@ -47,18 +58,17 @@ const scienceInputs = {
   },['massKg']),
   orbit:{type:'object',additionalProperties:false,required:['phase','eccentricity'],properties:{
     phase:{type:'number',description:'Mean anomaly, radians'},eccentricity:{type:'number',minimum:0,exclusiveMaximum:1},profile:{enum:['offline','realtime']}}},
-  climate:{type:'object',additionalProperties:false,description:'Standalone illustrative climate experiment. Defaults to offline.',properties:{
+  climate:{type:'object',additionalProperties:false,description:'Illustrative climate experiment. Defaults to offline.',
+    if:{required:['from']},then:{not:{anyOf:[{required:['retain']},{required:['scenario']},{required:['profile']}]}},properties:{
+    retain:{type:'boolean',description:'Return a continuation ref for this initial run.'},
+    from:{type:'string',description:'Continue climate.ref with durationS, segments and image only.'},
     scenario:{enum:['earth','titan','airless','cryogenian','huronian','lava','gas','ice','star']},
     profile:{enum:['offline','realtime']},durationS:{type:'number',exclusiveMinimum:0,maximum:86400},segments:{type:'integer',minimum:1,maximum:24,description:'Consecutive intervals. Total duration at most 86400 s.'},image:{type:'boolean'}}},
-  gravity:schema({
-    bodies:{type:'array', minItems:1, maxItems:64, items:schema({
-      name:{type:'string', minLength:1, maxLength:96}, color:{type:'string',pattern:'^#[0-9a-fA-F]{6}$'},
-      massKg:{type:'number',minimum:0,maximum:1e40}, radius:distance,
-      x:component,y:component,z:component,vx:component,vy:component,vz:component,
-    }, ['name','color','massKg','radius'])},
-    durationS:{type:'number',exclusiveMinimum:0,maximum:1e15},
-    samples:{type:'integer',minimum:2,maximum:256},span:distance,profile:{enum:['offline','realtime']},
-  },['bodies','durationS','samples','span']),
+  gravity: {...schema({...trajectoryFields(false),from:{type:'string'}}, ['durationS']),
+    oneOf:[{required:['bodies','samples','span'],not:{required:['from']}},
+      {required:['from'],not:{anyOf:[{required:['bodies']},{required:['profile']}]}}]},
+  collision:schema({...trajectoryFields(true),mode:{enum:['bounce','merge','shatter']}},
+    ['bodies','durationS','samples','span']),
 }
 export type ScienceModel = keyof typeof scienceInputs
 export const scienceModels = Object.keys(scienceInputs) as ScienceModel[]
@@ -67,11 +77,11 @@ const topics = ['spec', 'science', 'media', 'planet', 'map', 'hex', 'system', 'g
 export const agentTools = [
   {
     name: 'orbcraft_eval',
-    description: 'Start with scene, from a gravity.ref, or a planet preset and optional scene overrides. Edit with patch. Validate before commit. Optional preview and files in one call. See inspect for examples.',
+    description: 'Start with scene, from a simulation reference, or a planet preset and optional scene overrides. Edit with patch. Validate before commit. Optional preview and files in one call. See inspect for examples.',
     inputSchema: schema({
       kind: {enum: ['planet', 'map', 'hex', 'system', 'gas'], description: 'New scene only. Default planet.'},
       preset: {enum: presetNames},
-      from: {type:'string',description:'Use the latest gravity.ref in this session as a new system scene.'},
+      from: {type:'string',description:'Use the latest gravity.ref or collision.ref in this session as a new system scene.'},
       scene: {type: 'object'}, patch: {type: 'object', description: 'Arrays replace. Null restores a default.'},
       preview: {enum: ['single', 'quad', 'storyboard'], description: 'Return an image. Quad supports planet and gas. Storyboard supports planet, gas and system.'}, base, ...output,
     }),
@@ -81,7 +91,7 @@ export const agentTools = [
     description: 'Read a scene or solve one scientific model without editing. See topic science for inputs. Probe [east degrees, north degrees], a system [x,y] in metres at time zero, or a hex [column,row].',
     inputSchema: schema({
       ...scienceInputs,
-      compact: {type:'boolean', description:'Gravity only. Omit track arrays and pass gravity.ref to eval.from in this session.'},
+      compact: {type:'boolean', description:'Gravity or collision. Omit track arrays and pass the returned ref to eval.from in this session.'},
       frame: {type: 'integer', minimum: 0, description: 'Zero-based frame for single preview, timeline or gas probe.'},
       codecs: {const:true,description:'Probe actual FFmpeg encoders on a small frame, without a scene.'},
       audio: {const:true,description:'Preview up to 3 seconds of system sonification as stereo WAV.'},
@@ -129,11 +139,13 @@ export function agentSpec(topic = 'spec'): AgentData {
       purpose:{
         orbit:'Elliptic Kepler equation. Mean anomaly to eccentric anomaly.',
         climate:'Illustrative evolution from scenario initial conditions. Optional segments and final temperature PNG.',
-        gravity:'Integrate trajectories for a system scene. Zero mass means a passive tracer.',
+        gravity:'Integrate trajectories. Zero mass means a passive tracer. Continue with from and durationS.',
+        collision:'Positive masses only. Bounce, merge or shatter. Replay only for stable body identities.',
         binary:'Peters binary radiation rates and time to cutoff within model limits.',
         star:'TOV equilibrium for a polytropic equation of state.',
         relativity:'Black hole scales, shadow and trajectories. Trajectory radius is in GM/c^2.',
       } satisfies Record<ScienceModel,string>,
+      continuation:'Use climate.retain on the first run. Pass the latest climate.ref or gravity.ref as from inside that model to advance. eval.from instead creates a playback scene.',
       gravity:{model:'Newtonian point masses, no collision response. Unique body names. Playback spans 4 s.',
         example:{op:'inspect',compact:true,gravity:{durationS:3600,samples:64,span:4e7,bodies:[
           {name:'Primary',color:'#3377cc',radius:6371000,massKg:5.972e24},

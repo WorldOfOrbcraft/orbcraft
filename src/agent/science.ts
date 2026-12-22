@@ -2,10 +2,9 @@ import {isDeepStrictEqual} from 'node:util'
 import {AgentFault, fields, record, type AgentData} from './contracts'
 import type {ScienceModel} from './spec'
 
-async function solve(model: ScienceModel, input: unknown): Promise<AgentData> {
+type TrackModel = 'gravity' | 'collision'
+async function solve(model: Exclude<ScienceModel,TrackModel | 'climate'>, input: unknown): Promise<AgentData> {
   switch (model) {
-    case 'gravity': return (await import('./gravity')).inspectGravity(input)
-    case 'climate': return (await import('./climate')).inspectClimate(input)
     case 'binary':
     case 'star':
     case 'relativity': return (await import('./relativity')).inspectRelativity({[model]: input})
@@ -23,36 +22,80 @@ async function solve(model: ScienceModel, input: unknown): Promise<AgentData> {
   }
 }
 
-// Inputs are private JSON snapshots made before the session queue. Only retain
-// one successful run for each expensive model, never a mutable solver state.
+function expired(): never {
+  throw new AgentFault('invalid_input', 'Unknown or expired simulation reference in this session')
+}
+
+type Track = {input:unknown; ref:string; scene?:AgentData; summary:AgentData}
+type GravityCursor = Awaited<ReturnType<typeof import('./gravity').evolveGravity>>['cursor']
+type ClimateCursor = import('./climate').ClimateCursor
+
+// One result per model. Only successful solves replace a reference. Retrying
+// the last continuation replays its response without advancing twice.
 export class ScienceSession {
   private climate?: {input:unknown; result:AgentData}
-  private gravity?: {input:unknown; ref:string; scene:AgentData; summary:AgentData}
-  private sequence = 0
+  private checkpoint?: {ref:string; cursor:ClimateCursor}
+  private gravity?: {cursor:GravityCursor; timeS:number}
+  private tracks: Partial<Record<TrackModel, Track>> = {}
+  private sequence = {gravity:0, collision:0, climate:0}
 
   scene(ref:string): AgentData {
-    if (!this.gravity || this.gravity.ref !== ref)
-      throw new AgentFault('invalid_input', 'Unknown or expired gravity.ref in this session')
-    return structuredClone(this.gravity.scene)
+    for (const track of Object.values(this.tracks))
+      if (track?.ref === ref && track.scene) return structuredClone(track.scene)
+    return expired()
+  }
+
+  private async weather(input:unknown) {
+    if (this.climate && isDeepStrictEqual(input, this.climate.input)) return structuredClone(this.climate.result)
+    record(input,'climate')
+    const {from, retain, ...request} = input
+    if (retain !== undefined && (typeof retain !== 'boolean' || from !== undefined))
+      throw new AgentFault('invalid_input','Use retain:true on an initial climate request only')
+    if (from !== undefined && (!this.checkpoint || from !== this.checkpoint.ref)) expired()
+    const {result,cursor} = await (await import('./climate')).evolveClimate(request, from === undefined ? undefined : this.checkpoint?.cursor)
+    if (retain || from !== undefined) {
+      record(result.climate,'climate result')
+      const ref = 'climate-' + ++this.sequence.climate
+      result.climate.ref = ref
+      this.checkpoint = {ref,cursor}
+    }
+    this.climate = {input,result}
+    return structuredClone(result)
+  }
+
+  private async integrate(input:unknown) {
+    record(input,'gravity')
+    let request = input, startS = 0
+    if (input.from !== undefined) {
+      fields(input,['from','durationS','samples','span'],'gravity continuation')
+      if (!this.gravity || input.from !== this.tracks.gravity?.ref) expired()
+      const {from:_, ...next} = input
+      request = {...this.gravity.cursor, ...next}
+      startS = this.gravity.timeS
+    }
+    const {result,cursor} = await (await import('./gravity')).evolveGravity(request)
+    const timeS = startS + result.gravity.durationS
+    if (!(timeS > startS)) throw new AgentFault('invalid_input','Duration too short at this simulation time')
+    this.gravity = {cursor,timeS}
+    return {...result.gravity,startS,timeS}
   }
 
   async inspect(model:ScienceModel, input:unknown, compact:unknown): Promise<AgentData> {
-    if (model === 'climate') {
-      if (!this.climate || !isDeepStrictEqual(input, this.climate.input))
-        this.climate = {input, result:await solve(model, input)}
-      return structuredClone(this.climate.result)
-    }
-    if (model !== 'gravity') return solve(model, input)
+    if (model === 'climate') return this.weather(input)
+    if (model !== 'gravity' && model !== 'collision') return solve(model, input)
     if (compact !== undefined && typeof compact !== 'boolean')
       throw new AgentFault('invalid_input', 'Expected a boolean compact flag')
-    if (!this.gravity || !isDeepStrictEqual(input, this.gravity.input)) {
-      const result = await solve(model, input)
-      record(result.gravity, 'gravity result')
-      const {scene, ...summary} = result.gravity
-      record(scene, 'gravity scene')
-      this.gravity = {input, ref:'gravity-' + ++this.sequence, scene, summary}
+    let track = this.tracks[model]
+    if (!track || !isDeepStrictEqual(input, track.input)) {
+      const response = model === 'gravity' ? await this.integrate(input)
+        : (await (await import('./collision')).inspectCollision(input)).collision
+      record(response, model + ' result')
+      const {scene, ...summary} = response
+      if (scene !== undefined) record(scene, model + ' scene')
+      const ref = model + '-' + ++this.sequence[model]
+      this.tracks[model] = track = {input, ref, scene, summary}
     }
-    const {ref, summary, scene} = this.gravity
-    return {gravity:structuredClone({...summary, ref, ...(!compact && {scene})})}
+    const {ref, summary, scene} = track
+    return {[model]:structuredClone({...summary, ...(scene && {ref}), ...(!compact && scene && {scene})})}
   }
 }

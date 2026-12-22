@@ -1,0 +1,7 @@
+{"op":"inspect","climate":{"scenario":"titan","durationS":60,"retain":true,"profile":"realtime"}}
+{"op":"inspect","compact":true,"gravity":{"durationS":3600,"samples":128,"span":18000000,"bodies":[{"name":"Primary","color":"#3377cc","massKg":5.972e+24,"radius":6371000},{"name":"Probe","color":"#ffffff","massKg":0,"radius":100000,"x":7000000,"vy":7546}]}}
+{"op":"inspect","climate":{"durationS":60,"from":"climate-1"}}
+{"op":"inspect","compact":true,"gravity":{"from":"gravity-1","durationS":3600}}
+{"op":"inspect","compact":true,"collision":{"durationS":2,"samples":33,"span":20,"bodies":[{"name":"A","color":"#ffddaa","massKg":1,"radius":1,"x":-5,"vx":5},{"name":"B","color":"#99bbff","massKg":1,"radius":1,"x":5,"vx":-5}]}}
+{"op":"eval","from":"collision-1","base":0}
+{"op":"export","base":1,"name":"impact","out":["csv","json","png","animated"]}

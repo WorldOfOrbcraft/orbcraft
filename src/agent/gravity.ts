@@ -55,6 +55,12 @@ function measure(state: readonly GravityBody[], masses: readonly number[], radii
 
 /** Integrate in physical seconds and map the samples to a four-second system animation. */
 export async function inspectGravity(input: unknown): Promise<AgentData> {
+  return (await evolveGravity(input)).result
+}
+
+// Preserve velocities from the integrator. Interpolated animation positions
+// and single-precision exports cannot reconstruct the next initial state.
+export async function evolveGravity(input: unknown) {
   record(input, 'gravity')
   fields(input, ['bodies', 'durationS', 'samples', 'span', 'profile'], 'gravity')
   const {mode} = agentProfile(input.profile)
@@ -119,12 +125,17 @@ export async function inspectGravity(input: unknown): Promise<AgentData> {
   const relativeDrift = maxSampledEnergyDriftJ / Math.abs(initial.energyJ)
   const scene = {profile: mode, span, duration: playbackDuration, fps: 24,
     bodies: bodies.map(({name, color, radius, track}) => ({name, color, radius, track}))}
-  return {gravity: {
+  const cursor = {profile:mode, span, samples, bodies:state.map((body,i) => {
+    const {name,color,radius,massKg} = bodies[i]
+    const [x,y,z] = body.positionM, [vx,vy,vz] = body.velocityMps
+    return {name,color,radius,massKg,x,y,z,vx,vy,vz}
+  })}
+  return {cursor, result:{gravity: {
     kind: 'system', scene, profile: mode, durationS, samples, stepS, steps, stepsPerSample,
     model: 'Newtonian point masses', integrator: 'fixed-step pairwise velocity Verlet',
     collisions: false, softening: false,
     diagnostics: {initial, final, maxSampledEnergyDriftJ,
       maxSampledRelativeEnergyDrift: Number.isFinite(relativeDrift) ? relativeDrift : null,
       minSampledSeparationM, sampledOverlap},
-  }}
+  }}}
 }

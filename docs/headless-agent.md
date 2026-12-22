@@ -23,7 +23,13 @@ rtk proxy node scripts/agent.mjs spec science
 rtk proxy node scripts/agent.mjs batch docs/examples/agent-science.jsonl --dir ./science-output
 ```
 
-每次 `inspect` 提供一个模型，包括 orbit、climate、gravity、binary、star 或 relativity。科学模型按需加载。复用同一个进程时，气候和引力各保留最近一次成功请求的结果。相同输入直接返回副本，修改参数后重新计算。首次求解与缓存命中要分开计时。
+每次 `inspect` 提供一个模型，包括 orbit、climate、gravity、collision、binary、star 或 relativity。科学模型按需加载。气候、引力和碰撞分别缓存最近一次成功请求。立即重试相同请求返回副本，不再次推进时间。
+
+用 `node scripts/agent.mjs batch docs/examples/agent-continuation.jsonl --dir ./continuation-output` 运行[续算与碰撞示例](examples/agent-continuation.jsonl)。实际调用请读取响应的引用，勿自行推算编号。
+
+- **续算引力**。把上次的 `gravity.ref` 放进 `gravity.from`，指定本段 `durationS`，可调整 samples 和 span。沿用上段末尾的位置、速度和精度。startS、timeS 是累计物理秒，轨迹及漂移诊断只覆盖本段。与整段积分对比时请保持相同的步长。
+- **续算气候**。首次设 `climate.retain:true`，之后传 `climate.from`，只允许另传 durationS、segments 和 image。普通查询和失败请求保留续算点。新续算点替换旧点。引用仅在本会话有效，不随场景撤销恢复，也不能交给 eval。
+- **碰撞**。用正质量球体和 `collision.mode` 选择 bounce、merge 或 shatter。查看 events、finalBodies 和 diagnostics。仅当身份稳定且采样坐标可显示时才提供回放引用，可用 `eval.from` 接入导出。碎裂模型每次生成四块受引力影响、不再参与接触的碎片，未求解材料断裂。
 
 - **气候**。可用 `segments` 连续推进 1 至 24 段，每段为 `durationS` 秒，总计至多 86400 秒、4096 个子步。返回最终状态汇总及各段的收支与残差。只为末帧出图。下一条请求从情景初值重新开始或命中缓存。
 - **引力**。输入位置、速度、质量、半径的单位依次为 m、m/s、kg、m。0 kg 表示测试粒子。使用牛顿点质量和定步长速度 Verlet 法，离线与实时档每个采样间隔分别积分 16 和 4 步。检查能量漂移、最小采样间距与重叠警告。没有碰撞响应或软化，近距离相遇应增加采样并对照收敛。采样间的穿越可能漏检。
