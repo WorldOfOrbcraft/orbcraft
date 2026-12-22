@@ -25,7 +25,7 @@ function simpson(
   return leftIntegral + simpson(f, midpoint, b, fm, f2, fb, right, tolerance * 0.5, depth + 1)
 }
 
-function hyperellipticalRaw(alpha: number, k: number, gamma: number): GeoRawProjection {
+function buildShape(alpha: number, k: number) {
   const elliptic = (t: number) => alpha + (1 - alpha) * pow(1 - pow(t, k), 1 / k)
   const integral = (t: number) => {
     const fa = elliptic(0)
@@ -54,32 +54,55 @@ function hyperellipticalRaw(alpha: number, k: number, gamma: number): GeoRawProj
     return (i + 1 + fraction) / intervals
   }
 
-  const ratio = 2 * ordinate(1) / PI * normalization / gamma
-  const forward: GeoRawProjection = (lambda, phi) => {
-    const ordinateValue = ordinate(abs(sin(phi)))
-    const y = ordinateValue / ratio
-    return [elliptic(ordinateValue) * lambda, phi >= 0 ? y : -y]
+  // Gamma changes the aspect ratio only. Keep it out of the quadrature key,
+  // and capture a distinct ratio in each raw so live instances stay independent.
+  const scale = 2 * ordinate(1) / PI * normalization
+  function raw(gamma: number): GeoRawProjection {
+    const ratio = scale / gamma
+    const forward: GeoRawProjection = (lambda, phi) => {
+      const ordinateValue = ordinate(abs(sin(phi)))
+      const y = ordinateValue / ratio
+      return [elliptic(ordinateValue) * lambda, phi >= 0 ? y : -y]
+    }
+    forward.invert = (x, y) => {
+      y *= ratio
+      const absY = abs(y)
+      const phi = absY < 1 ? sign(y) * asin(integral(absY) * normalization) : NaN
+      return [x / elliptic(absY), phi]
+    }
+    return forward
   }
-  forward.invert = (x, y) => {
-    y *= ratio
-    const absY = abs(y)
-    const phi = absY < 1 ? sign(y) * asin(integral(absY) * normalization) : NaN
-    return [x / elliptic(absY), phi]
-  }
-  return forward
+  return {alpha, k, raw}
 }
 
 const defaultAlpha = 0
 const defaultK = 2.5
 const defaultGamma = 1.183136
 let defaultRaw: GeoRawProjection | undefined
+type Shape = ReturnType<typeof buildShape>
+let defaultShape: Shape | undefined
+// Bound retained sample storage to 9 × 1001 doubles, independent of slider history.
+const recent: Shape[] = []
 
 function rawForSettings(alpha: number, k: number, gamma: number): GeoRawProjection {
-  if (Object.is(alpha, defaultAlpha) && k === defaultK && gamma === defaultGamma) {
-    // Share the immutable quadrature table without doing work at module load.
-    return defaultRaw ??= hyperellipticalRaw(alpha, k, gamma)
+  if (Object.is(alpha, defaultAlpha) && k === defaultK) {
+    const shape = defaultShape ??= buildShape(alpha, k)
+    if (gamma === defaultGamma) return defaultRaw ??= shape.raw(gamma)
+    return shape.raw(gamma)
   }
-  return hyperellipticalRaw(alpha, k, gamma)
+  for (let i = 0; i < recent.length; i++) {
+    const shape = recent[i]
+    if (!Object.is(shape.alpha, alpha) || !Object.is(shape.k, k)) continue
+    if (i) {
+      recent.splice(i, 1)
+      recent.unshift(shape)
+    }
+    return shape.raw(gamma)
+  }
+  const shape = buildShape(alpha, k)
+  if (recent.length === 8) recent.pop()
+  recent.unshift(shape)
+  return shape.raw(gamma)
 }
 
 interface Hyperelliptical extends GeoProjection {
