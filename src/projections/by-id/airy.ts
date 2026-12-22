@@ -1,6 +1,6 @@
 // Airy's minimum-error azimuthal alone: the entry `@dajiaohuang/orbcraft/projections/airy`. Since 0.49 (docs/guides/projection-tools.md).
 // d3-geo-projection's Airy (β = 90°: the hemisphere, clipped at 90°).
-import {geoAiry} from 'd3-geo-projection'
+import {geoAiry} from '../adjustable/airy'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
 import {registerEntry} from '../../core/projectionRegistry'
 

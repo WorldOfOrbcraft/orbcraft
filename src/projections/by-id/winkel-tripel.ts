@@ -1,5 +1,5 @@
 // Winkel tripel alone: the entry `@dajiaohuang/orbcraft/projections/winkel-tripel`.
-import {geoWinkel3} from 'd3-geo-projection'
+import {geoWinkel3} from '../world/winkel3'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
 import {registerEntry} from '../../core/projectionRegistry'
 import type {ProjectionFrame} from '../../core/frames'

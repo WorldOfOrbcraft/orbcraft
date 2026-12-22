@@ -124,9 +124,9 @@ describe('copied code is named and joined as a minifier would (#63)', () => {
 const app = `import {createProjection} from '${entryFile('.')}'
 export const first = createProjection('equal-earth', {longitude: 0, latitude: 0, zoom: 0}, {width: 800, height: 400})
 globalThis.orbcraftMaps = {
-  'august': () => import('${entryFile('august')}'),
-  robinson: () => import('${entryFile('robinson')}'),
-  aitoff: () => import('${entryFile('aitoff')}'),
+  'van-der-grinten': () => import('${entryFile('van-der-grinten')}'),
+  'van-der-grinten-2': () => import('${entryFile('van-der-grinten-2')}'),
+  'van-der-grinten-3': () => import('${entryFile('van-der-grinten-3')}'),
 }
 `
 // All builds of one test share a directory: from Vite 8.4 (Rolldown 1.4) a chunk's hash also follows the project's

@@ -1,5 +1,5 @@
 // Bonne (standard parallel 45°) alone: the entry `@dajiaohuang/orbcraft/projections/bonne`.
-import {geoBonne} from 'd3-geo-projection'
+import {geoBonne} from '../world/bonne'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
 import {registerEntry} from '../../core/projectionRegistry'
 

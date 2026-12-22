@@ -633,8 +633,15 @@ function copyInto(importer: Chunk, chunk: Chunk, pieces: Copyable, parse: (code:
     return found.every(site => code.slice(site.start, site.end) === local) ? found : null
   }
   const edits: {start: number; end: number; text: string}[] = []
+  // Two aliases can have different shadowing scopes in the importer. Reusing the
+  // first alias for the second can turn a call into a reference to a local variable.
+  const seenBindings = new Set<string>(), repeated = new Set<string>()
+  for (const [, binding] of wanted) {
+    if (seenBindings.has(binding)) repeated.add(binding)
+    seenBindings.add(binding)
+  }
   for (const [local, binding] of wanted) {
-    if (!rename.has(binding) && !occurs(chunk.code, local)) { rename.set(binding, local); continue }
+    if (!repeated.has(binding) && !occurs(chunk.code, local)) { rename.set(binding, local); continue }
     const sites = exported.has(local) ? null : referencesTo(local)
     if (!sites) { aliases.push([local, binding]); continue }
     if (!rename.has(binding)) rename.set(binding, fresh())

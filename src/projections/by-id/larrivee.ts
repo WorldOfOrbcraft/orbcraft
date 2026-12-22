@@ -1,6 +1,7 @@
 // Larrivée alone: the entry `@dajiaohuang/orbcraft/projections/larrivee`.
 // Since 0.18.0 (docs/proj-0180.md).
-import {geoLarrivee} from 'd3-geo-projection'
+import {geoProjection} from 'd3-geo'
+import {larriveeRaw} from '../polynomial/larrivee'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
 import {registerEntry} from '../../core/projectionRegistry'
 
@@ -12,7 +13,7 @@ const bounds: UnitBounds = [[-3.1415926536, -2.5650996604], [3.1415926536, 2.565
 /** The definition `/projections` holds for 'larrivee' (the same object). */
 export const definition: ProjectionDefinition = {
   id: 'larrivee', name: {en: 'Larrivée', zh: '拉里韦'}, family: 'miscellaneous', properties: [],
-  create: geoLarrivee, camera: 'rotate', centreScale: 1.0000000000001905, bounds: () => bounds,
+  create: () => geoProjection(larriveeRaw).scale(97.2672), camera: 'rotate', centreScale: 1.0000000000001905, bounds: () => bounds,
 }
 /**
  * Makes 'larrivee' known to createProjection and the functions that take a ProjectionId; registering twice is harmless.

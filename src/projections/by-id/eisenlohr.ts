@@ -1,6 +1,6 @@
 // Eisenlohr alone: the entry `@dajiaohuang/orbcraft/projections/eisenlohr`.
 // Since 0.18.0 (docs/proj-0180.md).
-import {geoEisenlohr} from 'd3-geo-projection'
+import {geoEisenlohr} from '../conformal/eisenlohr'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
 import {registerEntry} from '../../core/projectionRegistry'
 

@@ -1,12 +1,12 @@
 // Ginzburg VI alone: the entry `@dajiaohuang/orbcraft/projections/ginzburg-6`. Since 0.49 (docs/guides/projection-tools.md).
 // d3-geo-projection's Ginzburg VI, its inverse polished by Newton's method (`../polish`: d3's stops 10⁻⁵ ° short).
 import {geoProjection} from 'd3-geo'
-import {geoGinzburg6Raw} from 'd3-geo-projection'
+import {ginzburg6Raw} from '../polynomial/ginzburg-6'
 import {polishedInverse} from '../polish'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
 import {registerEntry} from '../../core/projectionRegistry'
 
-const raw = /* @__PURE__ */ polishedInverse(geoGinzburg6Raw)
+const raw = /* @__PURE__ */ polishedInverse(ginzburg6Raw)
 
 // No frame: the view culling judges this map by caps (the same picture as d3, without the formula's speed).
 

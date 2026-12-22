@@ -1,5 +1,5 @@
 // Loximuthal alone: the entry `@dajiaohuang/orbcraft/projections/loximuthal`.
-import {geoLoximuthal} from 'd3-geo-projection'
+import {geoLoximuthal} from '../world/loximuthal'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
 import {registerEntry} from '../../core/projectionRegistry'
 

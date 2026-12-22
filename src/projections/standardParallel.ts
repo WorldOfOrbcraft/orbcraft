@@ -1,7 +1,7 @@
 import {geoProjectionMutator, type GeoProjection, type GeoRawProjection} from 'd3-geo'
 import {DEG, RAD} from '../core/angles'
 
-interface StandardParallelProjection extends GeoProjection {
+export interface StandardParallelProjection extends GeoProjection {
   parallel(): number
   parallel(value: number): this
 }

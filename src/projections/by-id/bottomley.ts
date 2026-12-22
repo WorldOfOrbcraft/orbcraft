@@ -1,6 +1,6 @@
 // Bottomley alone: the entry `@dajiaohuang/orbcraft/projections/bottomley`.
 // Since 0.18.0 (docs/proj-0180.md).
-import {geoBottomley} from 'd3-geo-projection'
+import {geoBottomley} from '../adjustable/bottomley'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
 import {registerEntry} from '../../core/projectionRegistry'
 

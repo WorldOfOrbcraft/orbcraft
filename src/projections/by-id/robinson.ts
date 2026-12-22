@@ -1,5 +1,5 @@
 // Robinson alone: the entry `@dajiaohuang/orbcraft/projections/robinson`.
-import {geoRobinson} from 'd3-geo-projection'
+import {geoRobinson} from '../world/robinson'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
 import {registerEntry} from '../../core/projectionRegistry'
 import type {ProjectionFrame} from '../../core/frames'

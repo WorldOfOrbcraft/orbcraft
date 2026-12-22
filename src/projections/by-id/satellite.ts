@@ -1,5 +1,5 @@
 // Satellite (vertical perspective, distance 2) alone: the entry `@dajiaohuang/orbcraft/projections/satellite`.
-import {geoSatellite} from 'd3-geo-projection'
+import {geoSatellite} from '../adjustable/satellite'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
 import {registerEntry} from '../../core/projectionRegistry'
 

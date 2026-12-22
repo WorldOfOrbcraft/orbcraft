@@ -1,6 +1,6 @@
 // Hill eucyclic alone: the entry `@dajiaohuang/orbcraft/projections/hill`.
 // Since 0.18.0 (docs/proj-0180.md).
-import {geoHill} from 'd3-geo-projection'
+import {geoHill} from '../adjustable/hill'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
 import {registerEntry} from '../../core/projectionRegistry'
 

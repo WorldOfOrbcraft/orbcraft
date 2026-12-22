@@ -1,6 +1,6 @@
 // August epicycloidal alone: the entry `@dajiaohuang/orbcraft/projections/august`.
 // Since 0.18.0 (docs/proj-0180.md).
-import {geoAugust} from 'd3-geo-projection'
+import {geoAugust} from '../conformal/august'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
 import {registerEntry} from '../../core/projectionRegistry'
 

@@ -1,0 +1,132 @@
+// Formula and quadrature adapted from d3-geo-projection 4.0.1 (ISC).
+import {geoProjectionMutator, type GeoProjection, type GeoRawProjection} from 'd3-geo'
+import {asin} from '../formulaMath'
+
+const {abs, PI, pow, sign, sin} = Math
+
+// Adaptive Simpson quadrature. Carry the sampled endpoints into each subdivision.
+function simpson(
+  f: (x: number) => number,
+  a: number, b: number, fa: number, fm: number, fb: number,
+  estimate: number, tolerance: number, depth: number,
+): number {
+  const h = b - a
+  const f1 = f(a + h * 0.25)
+  const f2 = f(b - h * 0.25)
+  if (Number.isNaN(f1) || Number.isNaN(f2)) return NaN
+  const left = h * (fa + 4 * f1 + fm) / 12
+  const right = h * (fm + 4 * f2 + fb) / 12
+  const sum = left + right
+  const error = (sum - estimate) / 15
+  if (depth > 20 || abs(error) < tolerance) return sum + error
+  const midpoint = a + h * 0.5
+  const leftIntegral = simpson(f, a, midpoint, fa, f1, fm, left, tolerance * 0.5, depth + 1)
+  if (Number.isNaN(leftIntegral)) return NaN
+  return leftIntegral + simpson(f, midpoint, b, fm, f2, fb, right, tolerance * 0.5, depth + 1)
+}
+
+function hyperellipticalRaw(alpha: number, k: number, gamma: number): GeoRawProjection {
+  const elliptic = (t: number) => alpha + (1 - alpha) * pow(1 - pow(t, k), 1 / k)
+  const integral = (t: number) => {
+    const fa = elliptic(0)
+    const fm = elliptic(0.5 * t)
+    const fb = elliptic(t)
+    return simpson(elliptic, 0, t, fa, fm, fb, (fa + 4 * fm + fb) * t / 6, 1e-4, 1)
+  }
+
+  const normalization = 1 / integral(1)
+  const intervals = 1000
+  const factor = (1 + 1e-8) * normalization
+  const samples = new Float64Array(intervals + 1)
+  for (let i = 0; i <= intervals; i++) samples[i] = integral(i / intervals) * factor
+
+  function ordinate(sinPhi: number): number {
+    let lower = 0
+    let upper = intervals
+    let i = intervals >> 1
+    do {
+      if (samples[i] > sinPhi) upper = i
+      else lower = i
+      i = (lower + upper) >> 1
+    } while (i > lower)
+    let fraction = samples[i + 1] - samples[i]
+    if (fraction) fraction = (sinPhi - samples[i + 1]) / fraction
+    return (i + 1 + fraction) / intervals
+  }
+
+  const ratio = 2 * ordinate(1) / PI * normalization / gamma
+  const forward: GeoRawProjection = (lambda, phi) => {
+    const ordinateValue = ordinate(abs(sin(phi)))
+    const y = ordinateValue / ratio
+    return [elliptic(ordinateValue) * lambda, phi >= 0 ? y : -y]
+  }
+  forward.invert = (x, y) => {
+    y *= ratio
+    const absY = abs(y)
+    const phi = absY < 1 ? sign(y) * asin(integral(absY) * normalization) : NaN
+    return [x / elliptic(absY), phi]
+  }
+  return forward
+}
+
+const defaultAlpha = 0
+const defaultK = 2.5
+const defaultGamma = 1.183136
+let defaultRaw: GeoRawProjection | undefined
+
+function rawForSettings(alpha: number, k: number, gamma: number): GeoRawProjection {
+  if (Object.is(alpha, defaultAlpha) && k === defaultK && gamma === defaultGamma) {
+    // Share the immutable quadrature table without doing work at module load.
+    return defaultRaw ??= hyperellipticalRaw(alpha, k, gamma)
+  }
+  return hyperellipticalRaw(alpha, k, gamma)
+}
+
+interface Hyperelliptical extends GeoProjection {
+  alpha(): number
+  alpha(value: number): Hyperelliptical
+  k(): number
+  k(value: number): Hyperelliptical
+  gamma(): number
+  gamma(value: number): Hyperelliptical
+}
+
+export function geoHyperelliptical(): Hyperelliptical {
+  const mutate: (alpha: number, k: number, gamma: number) => GeoProjection = geoProjectionMutator(rawForSettings)
+  let alpha = defaultAlpha
+  let k = defaultK
+  let gamma = defaultGamma
+  const projection = mutate(alpha, k, gamma).scale(152.63) as Hyperelliptical
+
+  function setAlpha(): number
+  function setAlpha(value: number): Hyperelliptical
+  function setAlpha(value?: number) {
+    if (!arguments.length) return alpha
+    alpha = Number(value)
+    mutate(alpha, k, gamma)
+    return projection
+  }
+
+  function setK(): number
+  function setK(value: number): Hyperelliptical
+  function setK(value?: number) {
+    if (!arguments.length) return k
+    k = Number(value)
+    mutate(alpha, k, gamma)
+    return projection
+  }
+
+  function setGamma(): number
+  function setGamma(value: number): Hyperelliptical
+  function setGamma(value?: number) {
+    if (!arguments.length) return gamma
+    gamma = Number(value)
+    mutate(alpha, k, gamma)
+    return projection
+  }
+
+  projection.alpha = setAlpha
+  projection.k = setK
+  projection.gamma = setGamma
+  return projection
+}

@@ -1,6 +1,6 @@
 // Rectangular polyconic alone: the entry `@dajiaohuang/orbcraft/projections/rectangular-polyconic`.
 // Since 0.18.0 (docs/proj-0180.md).
-import {geoRectangularPolyconic} from 'd3-geo-projection'
+import {geoRectangularPolyconic} from '../world/rectangularPolyconic'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
 import {registerEntry} from '../../core/projectionRegistry'
 

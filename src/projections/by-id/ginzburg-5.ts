@@ -1,6 +1,7 @@
 // Ginzburg V alone: the entry `@dajiaohuang/orbcraft/projections/ginzburg-5`.
 // Since 0.18.0 (docs/proj-0180.md).
-import {geoGinzburg5} from 'd3-geo-projection'
+import {geoProjection} from 'd3-geo'
+import {ginzburg5Raw} from '../polynomial/ginzburg-5'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
 import {registerEntry} from '../../core/projectionRegistry'
 
@@ -12,7 +13,7 @@ const bounds: UnitBounds = [[-2.583819, -1.6208682345], [2.583819, 1.6208682345]
 /** The definition `/projections` holds for 'ginzburg-5' (the same object). */
 export const definition: ProjectionDefinition = {
   id: 'ginzburg-5', name: {en: 'Ginzburg V', zh: '金兹堡 V'}, family: 'polyconic', properties: [],
-  create: geoGinzburg5, camera: 'rotate', centreScale: 0.9068931203893411, bounds: () => bounds,
+  create: () => geoProjection(ginzburg5Raw).scale(153.93), camera: 'rotate', centreScale: 0.9068931203893411, bounds: () => bounds,
 }
 /**
  * Makes 'ginzburg-5' known to createProjection and the functions that take a ProjectionId; registering twice is harmless.

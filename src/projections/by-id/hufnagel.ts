@@ -1,6 +1,6 @@
 // Hufnagel alone: the entry `@dajiaohuang/orbcraft/projections/hufnagel`.
 // Since 0.18.0 (docs/proj-0180.md).
-import {geoHufnagel} from 'd3-geo-projection'
+import {geoHufnagel} from '../adjustable/hufnagel'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
 import {registerEntry} from '../../core/projectionRegistry'
 

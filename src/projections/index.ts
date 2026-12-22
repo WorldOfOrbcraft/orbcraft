@@ -1,4 +1,4 @@
-// The projection catalogue beyond the core five: d3-geo's own and the stable, invertible ones of d3-geo-projection.
+// Extended catalogue built on d3-geo and internal projection formulas.
 // Each definition is a module of its own (`by-id/<id>.ts`), also published as `/projections/<id>` for a page that
 // loads one or two of them on demand; this entry holds them all.
 import {coreProjectionDefinitions, type ProjectionDefinition} from '../core/projection'

@@ -1,6 +1,6 @@
 // Van der Grinten II alone: the entry `@dajiaohuang/orbcraft/projections/van-der-grinten-2`.
 // Since 0.18.0 (docs/proj-0180.md).
-import {geoVanDerGrinten2} from 'd3-geo-projection'
+import {geoVanDerGrinten2} from '../world/vanDerGrinten2'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
 import {registerEntry} from '../../core/projectionRegistry'
 

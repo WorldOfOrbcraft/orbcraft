@@ -25,10 +25,10 @@ globalThis.first = createProjection('equal-earth', {longitude: 0, latitude: 0, z
 globalThis.maps = {${ids.map(id => `'${id}': () => import('${entryFile(id)}').then(m => ${call})`).join(',\n')}}
 `)
     const output = [await build({root: dir, logLevel: 'silent', configFile: false, define: {'process.env.NODE_ENV': JSON.stringify(nodeEnv)}, build: {write: false, minify: true,
-      rollupOptions: {input: join(dir, 'main.js'), external: [/^d3-geo-projection/]}}})].flat().map(result => {if (!('output' in result)) throw Error('Unexpected watch mode'); return result})[0].output
+      rollupOptions: {input: join(dir, 'main.js')}}})].flat().map(result => {if (!('output' in result)) throw Error('Unexpected watch mode'); return result})[0].output
     const chunks = output.filter(file => file.type === 'chunk'), entry = chunks.find(chunk => chunk.isEntry)
-    const lazy = chunks.filter(chunk => chunk !== entry)
-    return {entry, lazy, firstGzip: gzip(entry!.code), lazyGzip: lazy.reduce((sum: number, chunk) => sum + gzip(chunk.code), 0)}
+    const lazy = chunks.filter(chunk => chunk.isDynamicEntry)
+    return {entry, lazy, firstGzip: gzip(entry!.code), lazyGzip: chunks.filter(chunk => chunk !== entry).reduce((sum: number, chunk) => sum + gzip(chunk.code), 0)}
   } finally {rmSync(dir, {recursive: true, force: true})}
 }
 

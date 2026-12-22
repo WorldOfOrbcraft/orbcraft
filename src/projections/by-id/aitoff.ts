@@ -1,5 +1,5 @@
 // Aitoff alone: the entry `@dajiaohuang/orbcraft/projections/aitoff`.
-import {geoAitoff} from 'd3-geo-projection'
+import {geoAitoff} from '../world/aitoff'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
 import {registerEntry} from '../../core/projectionRegistry'
 

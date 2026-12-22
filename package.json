@@ -1110,7 +1110,6 @@
     "@openglobus/og": "*",
     "@types/three": "*",
     "cesium": "*",
-    "d3-geo-projection": "*",
     "geotiff": "*",
     "itowns": "*",
     "maplibre-gl": "*",
@@ -1128,9 +1127,6 @@
       "optional": true
     },
     "cesium": {
-      "optional": true
-    },
-    "d3-geo-projection": {
       "optional": true
     },
     "geotiff": {

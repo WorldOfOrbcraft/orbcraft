@@ -1,6 +1,6 @@
 // Lagrange alone: the entry `@dajiaohuang/orbcraft/projections/lagrange`.
 // Since 0.18.0 (docs/proj-0180.md).
-import {geoLagrange} from 'd3-geo-projection'
+import {geoLagrange} from '../conformal/lagrange'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
 import {registerEntry} from '../../core/projectionRegistry'
 

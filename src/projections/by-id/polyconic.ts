@@ -1,5 +1,5 @@
 // American polyconic alone: the entry `@dajiaohuang/orbcraft/projections/polyconic`.
-import {geoPolyconic} from 'd3-geo-projection'
+import {geoPolyconic} from '../world/polyconic'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
 import {registerEntry} from '../../core/projectionRegistry'
 

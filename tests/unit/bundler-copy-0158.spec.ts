@@ -7,7 +7,7 @@ import {parseAst} from 'rollup/parseAst'
 import {build} from 'vite'
 
 // 0.15.8 (#70). copySharedChunks() takes a limit per chunk: `maxBytes` may be a function of the chunk's name, module ids
-// and length, so that a site copies a d3 chunk over the default 1,024 characters without a second plugin. A number,
+// and length, so that a site copies a shared chunk over the default 1,024 characters without a second plugin. A number,
 // and the default, copy as 0.15.7 did. And a name without a hash (an entry `main.js`) keeps its name while its code
 // follows the renamed chunks: one name, two contents, which docs/bundling.md answers (a hashed entry or no-cache).
 const root = fileURLToPath(new URL('../../', import.meta.url))
@@ -26,8 +26,8 @@ function work(prefix: string) {
   return mkdtempSync(join(root, '.local', prefix))
 }
 const files = (dir: string) => readdirSync(dir, {recursive: true, encoding: 'utf8'}).map(name => name.replaceAll('\\', '/')).filter(name => statSync(join(dir, name)).isFile())
-const isD3 = (id: string) => /[\\/]node_modules[\\/]d3-/.test(id)
-const d3Only = ({moduleIds}: import('../../src/bundler/copy').CopyCandidate) => moduleIds.length > 0 && moduleIds.every(isD3) ? 4096 : DEFAULT_COPY_MAX_BYTES
+const isFixture = (id: string) => id.endsWith('shared-fixture.js')
+const fixtureOnly = ({moduleIds}: import('../../src/bundler/copy').CopyCandidate) => moduleIds.length > 0 && moduleIds.every(isFixture) ? 4096 : DEFAULT_COPY_MAX_BYTES
 
 describe('maxBytes per chunk (#70)', () => {
   // Two chunks shared by two maps: a small one and one over the default, of other modules.
@@ -41,6 +41,15 @@ describe('maxBytes per chunk (#70)', () => {
     add('large.js', `var n=${'1+'.repeat(600)}1;function e(e){return e*n}export{e as g};`, {}, ['/node_modules/d3-geo/src/large.js'])
     return b
   }
+  test('a second alias survives shadowing of the first in a nested scope', async () => {
+    const bundle = make()
+    bundle['a.js'].code = 'import{f as c$1,f as other}from"./small.js";export const a=n=>c$1(n)+((c$1)=>other(c$1))(n);'
+    bundle['a.js'].imports = ['small.js']
+    const copies = copyChunks(bundle, parse, {maxBytes: DEFAULT_COPY_MAX_BYTES})
+    expect(copies.map(c => c.fileName)).toContain('small.js')
+    const module = await import('data:text/javascript,' + encodeURIComponent(bundle['a.js'].code))
+    expect(module.a(2)).toBe(6)
+  })
   const copiedNames = (options?: import('../../src/bundler/copy').CopyChunksOptions) => { const b = make(); return copyChunks(b, parse, options).map(c => c.fileName).sort() }
   test('a number applies to every chunk; a function gives each its own, told its name, modules and length', () => {
     expect(make()['large.js'].code.length).toBeGreaterThan(DEFAULT_COPY_MAX_BYTES)
@@ -79,7 +88,12 @@ const sample = (definition: import('../../src/core/projection').ProjectionDefini
 async function allMaps(bundler: string, options: import('../../src/bundler/copy').CopySharedChunksOptions, dir: string) {
   const input = join(dir, 'main.js'), out = join(dir, 'out')
   rmSync(out, {recursive: true, force: true})
-  writeFileSync(input, `export const maps = {${ids.map(id => `'${id}': () => import('${entryFile(id)}')`).join(',\n')}}\n`)
+  // Keep the size boundary deterministic even when a dependency no longer ships shared code.
+  writeFileSync(join(dir, 'shared-fixture.js'), `export function label(x) {return x + "${'x'.repeat(1500)}"}`)
+  for (const key of ['a', 'b']) {
+    writeFileSync(join(dir, key + '.js'), `import {label} from './shared-fixture.js'; export const read = () => label('${key}')`)
+  }
+  writeFileSync(input, `export const fixtures = [() => import('./a.js'), () => import('./b.js')]; export const maps = {${ids.map(id => `'${id}': () => import('${entryFile(id)}')`).join(',\n')}}\n`)
   const copied: import('../../src/bundler/copy').CopiedChunk[] = []
   const plugins = [splitModules(), copySharedChunks({...options, onCopy: (list: import('../../src/bundler/copy').CopiedChunk[]) => copied.push(...list)})]
   if (bundler === 'rollup') await (await rollup({input, plugins: [...plugins, resolver], external, onwarn() {}, preserveEntrySignatures: 'strict'})).write({dir: out, format: 'es', chunkFileNames: '[name]-[hash].js'})
@@ -87,7 +101,7 @@ async function allMaps(bundler: string, options: import('../../src/bundler/copy'
   return {copied, out: Object.fromEntries(files(out).map(name => [name, readFileSync(join(out, name), 'utf8')]))}
 }
 
-describe('a d3 chunk over the default is copied by one plugin with a limit per chunk (#70)', () => {
+describe('a shared chunk over the default is copied by one plugin with a limit per chunk (#70)', () => {
   for (const bundler of ['rollup', 'vite']) test(bundler === 'rollup' ? 'Rollup' : 'Vite 8 (Rolldown), minified', async () => {
     const dir = work('bundler-copy-limit-')
     try {
@@ -96,19 +110,18 @@ describe('a d3 chunk over the default is copied by one plugin with a limit per c
       const base = await allMaps(bundler, {maxBytes: DEFAULT_COPY_MAX_BYTES}, dir)
       const same = await allMaps(bundler, {maxBytes: () => DEFAULT_COPY_MAX_BYTES}, dir)
       expect(same.out).toEqual(base.out)
-      const wide = await allMaps(bundler, {maxBytes: chunk => { told.push(chunk); return d3Only(chunk) }}, dir)
-      // Chunks of d3 over 1,024 characters are copied now, and only those besides what the default copied.
-      const extra = told.filter(chunk => chunk.bytes > DEFAULT_COPY_MAX_BYTES && chunk.moduleIds.every(isD3) && chunk.bytes <= 4096)
+      const wide = await allMaps(bundler, {maxBytes: chunk => { told.push(chunk); return fixtureOnly(chunk) }}, dir)
+      // Fixture chunks over 1,024 characters are copied now, and only those besides what the default copied.
+      const extra = told.filter(chunk => chunk.bytes > DEFAULT_COPY_MAX_BYTES && chunk.moduleIds.every(isFixture) && chunk.bytes <= 4096)
       expect(extra.length).toBeGreaterThan(0)
-      // Split parts of a single D3 bundle share the same basename. Keep the hash
-      // to identify each candidate within the wide build.
-      const largeD3 = new Set(extra.map(chunk => chunk.fileName))
-      const added = wide.copied.filter(c => largeD3.has(c.fileName))
+      const largeFixture = new Set(extra.map(chunk => chunk.fileName))
+      const added = wide.copied.filter(c => largeFixture.has(c.fileName))
       expect(added.length).toBeGreaterThan(0)
-      for (const chunk of told.filter(chunk => chunk.bytes > DEFAULT_COPY_MAX_BYTES && !chunk.moduleIds.every(isD3))) expect(wide.copied.map(c => c.fileName)).not.toContain(chunk.fileName)
+      for (const chunk of told.filter(chunk => chunk.bytes > DEFAULT_COPY_MAX_BYTES && !chunk.moduleIds.every(isFixture))) expect(wide.copied.map(c => c.fileName)).not.toContain(chunk.fileName)
       expect(Object.keys(wide.out).filter(name => name.endsWith('.js')).length).toBeLessThan(Object.keys(base.out).filter(name => name.endsWith('.js')).length)
       // Every map still projects and inverts as the unbundled module.
       const main = await import(pathToFileURL(join(dir, 'out', 'main.js')).href + `?wide`)
+      for (const [i, key] of ['a', 'b'].entries()) expect((await main.fixtures[i]()).read()).toBe(key + 'x'.repeat(1500))
       for (const id of ids) expect([id, sample((await main.maps[id]()).definition)]).toEqual([id, sample((await import(pathToFileURL(entryFile(id)).href)).definition)])
     } finally {rmSync(dir, {recursive: true, force: true})}
   }, 300000)
@@ -118,9 +131,9 @@ describe('a d3 chunk over the default is copied by one plugin with a limit per c
 const app = `import {createProjection} from '${entryFile('.')}'
 export const first = createProjection('equal-earth', {longitude: 0, latitude: 0, zoom: 0}, {width: 800, height: 400})
 export const maps = {
-  'august': () => import('${entryFile('august')}'),
-  robinson: () => import('${entryFile('robinson')}'),
-  aitoff: () => import('${entryFile('aitoff')}'),
+  'van-der-grinten': () => import('${entryFile('van-der-grinten')}'),
+  'van-der-grinten-2': () => import('${entryFile('van-der-grinten-2')}'),
+  'van-der-grinten-3': () => import('${entryFile('van-der-grinten-3')}'),
 }
 `
 async function site(bundler: string, plugins: import("rollup").Plugin[], dir: string) {

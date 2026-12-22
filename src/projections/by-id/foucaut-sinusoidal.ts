@@ -1,6 +1,6 @@
 // Foucaut sinusoidal alone: the entry `@dajiaohuang/orbcraft/projections/foucaut-sinusoidal`.
 // Since 0.18.0 (docs/proj-0180.md).
-import {geoFoucautSinusoidal} from 'd3-geo-projection'
+import {geoFoucautSinusoidal} from '../adjustable/foucaut-sinusoidal'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
 import {registerEntry} from '../../core/projectionRegistry'
 

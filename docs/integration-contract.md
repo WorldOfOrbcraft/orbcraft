@@ -35,7 +35,7 @@
 
 - 共核查 36 个直接依赖，包含开发工具、可选适配器和本机计算模块。未发现已归档或停用的上游仓库。此结论不覆盖传递依赖。
 - [d3-geo](https://github.com/d3/d3-geo/commits/main/) 与 [类型声明](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/d3-geo) 两年内各发布一个稳定版本。核心库有近期人工修正，声明目录也有提交。保留现有 API 使用的包。
-- [d3-geo-projection](https://github.com/d3/d3-geo-projection/commits/main/) 两年内一次稳定发布，抽样中仅有一次人工 PR 合并。保留可选扩展以维持 42 个单项投影。已有内部公式的 Boggs、Hammer 和 Eckert–Greifendorff 无需此包。
+- [d3-geo-projection](https://github.com/d3/d3-geo-projection/commits/main/) 只用于开发期数值对照。最后 42 个单项投影已迁入内部实现，完整目录和单项入口均无需安装扩展包。
 - [golang.org/x/text](https://github.com/golang/text) 的 GitHub 仓库为镜像。结合 [Go 上游提交](https://go.googlesource.com/text/+log) 与正式发布复核，保留清单工具的 Unicode 处理。
 
 若匿名 GitHub 请求受限，可显式选择 `rtk proxy node scripts/check-dependency-activity.mjs --upstream-gh`，通过本机已登录的 GitHub CLI 查询相同公开路径。默认模式不调用该工具。
@@ -55,7 +55,7 @@
 | integrations/tiles | `three@latest`、`3d-tiles-renderer@latest` |
 | integrations/three-globe、integrations/three-globe-orbcraft | `three@latest`，使用内置 PlanetObject |
 | integrations/procedural、integrations/procedural-native | 浏览器 Canvas 2D，无额外包 |
-| projections 完整目录与依赖扩展公式的单项投影 | `d3-geo-projection@latest`，单独使用 Mollweide 和正弦投影无需安装 |
+| projections 完整目录与单项投影 | 使用基础包 `d3-geo` 和内部公式，无额外扩展依赖 |
 | orbcraft-compat | 内置严格补丁匹配，仅处理已支持的历史补丁 |
 | procedural 浏览器编辑和烘焙 | `three@latest` |
 | Agent 气态行星烘焙 | 内置，MP4 和 WebM 另需 FFmpeg |

@@ -17,7 +17,7 @@ import {sinusoidalRaw, type RowedRaw} from './sinusoidalRaw'
 export {sinusoidalRaw, type RowedRaw}
 
 /** d3-geo-projection's mollweideBromleyTheta(cp, φ): θ of the forward map, by Newton's method. */
-function bromleyTheta(cp: number, phi: number) {
+export function bromleyTheta(cp: number, phi: number) {
   const p = cp * Math.sin(phi)
   let i = 30, delta
   do phi -= delta = (phi + Math.sin(phi) - p) / (1 + Math.cos(phi))

@@ -1,5 +1,5 @@
 import {expect, test} from 'bun:test'
-import {readFileSync} from 'node:fs'
+import {readdirSync, readFileSync} from 'node:fs'
 import {dirname, resolve} from 'node:path'
 import {parseAst} from 'rollup/parseAst'
 
@@ -34,7 +34,11 @@ test('Three hosts need React only at the React entry', () => {
 })
 
 test('standalone formula entries do not import the extended projection library', () => {
-  for (const id of ['boggs-eumorphic','hammer','eckert-greifendorff']) {
+  expect(pkg.peerDependencies?.['d3-geo-projection']).toBeUndefined()
+  expect(externals('./projections')).not.toContain('d3-geo-projection')
+  for (const file of readdirSync('dist/projections/by-id')) {
+    if (!file.endsWith('.js')) continue
+    const id = file.slice(0, -3)
     expect(externals('./projections/' + id)).not.toContain('d3-geo-projection')
   }
 })

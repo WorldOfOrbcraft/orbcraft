@@ -61,7 +61,9 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ### d3-geo-projection
 
-Copyright 2013-2021 Mike Bostock
+Projection formulas adapted from d3-geo-projection 4.0.1.
+
+Copyright 2013-2026 Mike Bostock
 
 Permission to use, copy, modify, and/or distribute this software for any purpose
 with or without fee is hereby granted, provided that the above copyright notice

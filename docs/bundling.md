@@ -6,6 +6,18 @@
 
 **验收方法**　比较冷启动传输量、首次切换等待时间与重复依赖大小。拆分粒度以实测为准。
 
+### 投影公式迁移验证
+
+完整目录和 105 个单项入口都使用 `d3-geo` 与内部公式。应用可以移除专为 Orbcraft 安装的 `d3-geo-projection`。如果应用另行引入自定义投影，仍需保留自己的依赖。下方历史资料中的扩展包体积不适用于当前版本。
+
+复测最后 42 项时，将提交 `4c40d730` 构建出的 `dist` 副本放到当前仓库的 `artifacts/projection-baseline-4c40d730`，让两版解析到同一份开发依赖。在当前版本构建后运行
+
+```sh
+rtk bun tools/perf/projection-migration.mjs artifacts/projection-baseline-4c40d730
+```
+
+每项使用相同的 2,048 个经纬度，比较正投影及同一屏幕坐标的逆投影。基线差异只衡量迁移一致性。正逆计算分别预热一次，取七轮中位数并对各项求和。超椭圆测试每轮创建 512 个默认实例，每个实例投影一个点，复用积分表，排除首次建表。单项独立打包时将 `d3-geo` 外置，逐包压缩后相加，包含重复代码，不能当作完整目录的传输量。
+
 ## 相关入口
 
 [`./bundler`](guides/tools.md#bundler) · [`./projections`](guides/map.md#projections)

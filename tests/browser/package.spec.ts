@@ -32,8 +32,8 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
       assert.equal(data.at(-1).scene.seed, 31)
     }
     const pkg: {exports: Record<string, {types: string; import: string}>} = JSON.parse(await readFile(join(packageDir, 'package.json'), 'utf8'))
-    // `./projections/*` stands for each projection of the catalogue; two of them are tried here.
-    const ids = ['azimuthal-equal-area', 'mollweide']
+    // Compare against the source inventory so a missing packaged entry cannot silently escape.
+    const ids = (await readdir('src/projections/by-id')).filter(file => file.endsWith('.ts')).map(file => file.slice(0, -3))
     // `./styles/*` (0.27.0) is a folder of CSS files: a string, checked below.
     for (const [name, target] of Object.entries(pkg.exports).filter(([name]) => name !== './styles/*')) for (const id of name.includes('*') ? ids : ['']) {
       await access(join(packageDir, target.types.replace('*', id)))
@@ -240,9 +240,7 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
     ].join('\n'))
     execFileSync(process.execPath, [join(process.cwd(), 'node_modules/typescript/bin/tsc'),
       '--module', 'nodenext', '--target', 'es2022', '--strict', '--noEmit', 'consumer.mts'], {cwd: root, stdio: 'inherit'})
-    for (const runtime of ['node', 'bun']) importSubpaths(runtime, ['projections/mollweide', 'projections/sinusoidal'])
-    host.dependencies['d3-geo-projection'] = 'latest'
-    await install()
+    await assert.rejects(access(join(root, 'node_modules/d3-geo-projection')), {code:'ENOENT'})
     for (const runtime of ['node', 'bun']) importSubpaths(runtime, extended.flatMap(path => path.includes('*') ? ids.map(id => path.replace('*', id)) : [path]))
     host.dependencies.three = 'latest'
     await install()

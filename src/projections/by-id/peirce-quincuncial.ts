@@ -4,14 +4,14 @@
 // culling knows it by a grid of cells (`gridReading`, docs/view-0250.md), before which it was drawn whole.
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
 import {registerEntry} from '../../core/projectionRegistry'
-import {geoGuyouRaw} from 'd3-geo-projection'
+import {guyouRaw} from '../conformal/guyou'
 import {quincuncialSeams, quincuncialStar} from '../star'
 import {frameOf, gridFrame, lobeClip, lobedProjection} from '../lobes'
 import type {ProjectionFrame} from '../../core/frames'
 import {measureCentreScale} from '../centreScale'
 
 const clip = /* @__PURE__ */ lobeClip({north: [], south: quincuncialSeams()})
-const raw = /* @__PURE__ */ quincuncialStar(geoGuyouRaw)
+const raw = /* @__PURE__ */ quincuncialStar(guyouRaw)
 const create = () => lobedProjection(raw, clip)
 // The outline d3 draws at scale 1 and every quarter degree, to 11 significant digits, outward (measureUnitBounds climbs
 // along the straight edges of these maps for minutes): a unit test measures it again.

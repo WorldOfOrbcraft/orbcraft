@@ -222,10 +222,10 @@ const moved = transformDatum({a: 6378135, f: 1 / 298.26}, WGS84, wgs72ToWgs84, [
 `drawTissotIndicatrices` 把一组指示椭圆画进 Canvas、Path2D 或 d3-path，可以画一阶椭圆，也可以把球面上的小圆逐点投影后画出。`distortionGrid` 和 `distortionLayer` 把面积、log₂ 面积、角度、最大和最小尺度、尺度比、h、k 或 Airy–Kavrayskiy 量算成经纬网格，作为 `ScalarLayer` 交给已有的标量图层渲染器。`distortionSummary` 按 cos φ 加权，汇总平均角度变形、面积比范围和 Airy–Kavrayskiy 准则。默认配色只是中性色阶，世界专属的配色由站点提供。
 
 ```ts
-import {geoMollweide} from 'd3-geo-projection'
+import {definition as mollweide} from '@dajiaohuang/orbcraft/projections/mollweide'
 import {distortionLayer, drawTissotIndicatrices, tissotIndicatrices} from '@dajiaohuang/orbcraft/overlays/distortion'
 
-const projection = geoMollweide().fitSize([960, 480], {type: 'Sphere'})
+const projection = mollweide.create().fitSize([960, 480], {type: 'Sphere'})
 const lattice = tissotIndicatrices(projection, {spacing: 30})
 context.beginPath(); drawTissotIndicatrices(context, projection, lattice, {radius: 3}); context.stroke()
 const angleLayer = distortionLayer(projection, {id: 'mollweide-angle', measure: 'angle'})
