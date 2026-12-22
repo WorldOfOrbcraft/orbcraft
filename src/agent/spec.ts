@@ -58,11 +58,16 @@ export const materialFields = {
   taylorQuinney:fraction,hardeningModulus:nonnegative,
 }
 const scienceInputs = {
-  tetra:{...schema({profile,loading:{enum:['tension','compression']},speedMs:{...nonnegative,maximum:60},
-    from:{type:'string'},event:{type:'integer',minimum:0,maximum:511},
-    durationS:{type:'number',minimum:1e-7,maximum:2e-4},releaseFaces:{type:'boolean'}}),
-    if:{anyOf:[{required:['from']},{required:['event']}]},
-    then:{required:['from','event'],not:{anyOf:[{required:['loading']},{required:['speedMs']}]}}},
+  tetra:{oneOf:[
+    {...schema({profile,loading:{enum:['tension','compression']},speedMs:{...nonnegative,maximum:60},
+      from:{type:'string',pattern:'^collision-[0-9]+$'},event:{type:'integer',minimum:0,maximum:511},
+      durationS:{type:'number',minimum:1e-7,maximum:2e-4},releaseFaces:{enum:[true,false,'dynamic']},
+      restitution:fraction,geometry:{type:'boolean'}}),
+      allOf:[{if:{anyOf:[{required:['from']},{required:['event']}]},
+        then:{required:['from','event'],not:{anyOf:[{required:['loading']},{required:['speedMs']}]}}},
+        {if:{required:['restitution']},then:{required:['releaseFaces'],properties:{releaseFaces:{const:'dynamic'}}}}]},
+    schema({from:{type:'string',pattern:'^tetra-[0-9]+$'},durationS:{type:'number',minimum:1e-7,maximum:2e-4},
+      geometry:{type:'boolean'}},['from'])]},
   hydro:{oneOf:[
     schema({profile,from:{type:'string',pattern:'^collision-[0-9]+$'},event:{type:'integer',minimum:0,maximum:511},
       durationS:positive,maxStepS:positive,resolution:{type:'integer',minimum:3,maximum:9},hM:positive,
@@ -181,7 +186,7 @@ export function agentSpec(topic = 'spec'): AgentData {
       operation:'inspect', models:structuredClone(scienceInputs),
       usage:'Supply one model per call. No scene or revision change. SI unless specified. Angles in radians.',
       purpose:{
-        tetra:'3D solid block with plasticity, porosity and cohesive damage. Optional from and event apply contact normal speed only as initial compression (0..60 m/s).',
+        tetra:'3D porous solid. Use releaseFaces:"dynamic" to split failed faces during integration and continue with tetra.ref. Optional collision ref and event transfer normal speed only (0..60 m/s).',
         hydro:'3D ideal gas SPH. Start with collision.ref, zero-based event and initial energyJkg. Continue from hydro.ref. Set particles:true for the final fields.',
         plastic:'Single material point under successive velocity gradients. SI, stress in Pa, energy per volume.',
         shock:'One-dimensional gas shock tube benchmark with reference errors. Request fields for spatial arrays.',

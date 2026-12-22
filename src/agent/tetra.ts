@@ -4,6 +4,7 @@ import type {SolidLaw} from '../physics/impact/solidPath'
 import {inspectTetra, releaseTetraFaces, stepTetra, tetraBlock, type TetraState} from '../physics/impact/tetra'
 import {AgentFault, fields, record, type AgentData} from './contracts'
 import {agentProfile} from './profile'
+import {advanceFracture,type FractureState} from '../physics/impact/tetraDynamics'
 
 const invalid = (message: string): never => { throw new AgentFault('invalid_input', message) }
 
@@ -48,15 +49,30 @@ function summarize(state: TetraState, diagnostics: ReturnType<typeof inspectTetr
 
 /** Free 3D block with an initial affine axial velocity and no applied work thereafter. */
 export function inspectTetraExperiment(input: unknown): AgentData {
+  return evolveTetra(input).result
+}
+
+export interface TetraCursor extends FractureState {
+  profile:'offline'|'realtime'
+  loading:'tension'|'compression'
+  speedMs:number
+  restitution:number
+}
+
+export function evolveTetra(input:unknown,previous?:TetraCursor) {
   record(input, 'tetra')
   const prototype = Object.getPrototypeOf(input)
   if (prototype !== Object.prototype && prototype !== null) invalid('Expected a plain tetra object')
-  fields(input, ['profile', 'loading', 'speedMs', 'durationS', 'releaseFaces'], 'tetra')
-  const {mode: profile} = agentProfile(input.profile)
-  const {loading = 'tension', releaseFaces = true} = input
-  if (loading !== 'tension' && loading !== 'compression') invalid('loading must be tension or compression')
-  if (typeof releaseFaces !== 'boolean') invalid('releaseFaces must be boolean')
-  const speedMs = boundedNumber(input.speedMs, 'speedMs', 50, 0, 60)
+  fields(input, previous ? ['durationS','geometry'] :
+    ['profile', 'loading', 'speedMs', 'durationS', 'releaseFaces','restitution','geometry'], 'tetra')
+  const {mode: profile} = agentProfile(previous?.profile ?? input.profile)
+  const {loading = previous?.loading ?? 'tension', releaseFaces = previous ? 'dynamic' : true,geometry=false} = input
+  if (loading !== 'tension' && loading !== 'compression') return invalid('loading must be tension or compression')
+  if (typeof releaseFaces !== 'boolean' && releaseFaces!=='dynamic') invalid('Invalid releaseFaces mode')
+  if (typeof geometry!=='boolean') return invalid('Expected a boolean geometry flag')
+  if (input.restitution!==undefined && releaseFaces!=='dynamic') invalid('Restitution requires dynamic release')
+  const restitution = boundedNumber(input.restitution,'restitution',previous?.restitution ?? 0,0,1)
+  const speedMs = boundedNumber(input.speedMs, 'speedMs', previous?.speedMs ?? 50, 0, 60)
   const durationS = boundedNumber(input.durationS, 'durationS', 8e-5, 1e-7, 2e-4)
   const maxStepS = profile === 'offline' ? 5e-7 : 2e-6
   const maxSteps = profile === 'offline' ? 512 : 128
@@ -70,36 +86,44 @@ export function inspectTetraExperiment(input: unknown): AgentData {
   const signedSpeedMs = loading === 'tension' ? speedMs : -speedMs
   try {
     const laws = [law]
-    let state = tetraBlock([2, 1, 1], [.5, 1, 1], law, [1, 0, 0], ([x]) => [signedSpeedMs * (x - .5), 0, 0])
+    let state = previous?.state ?? tetraBlock([2, 1, 1], [.5, 1, 1], law, [1, 0, 0], ([x]) => [signedSpeedMs * (x - .5), 0, 0])
+    const startSteps=state.steps
     const initial = summarize(state, inspectTetra(state, laws))
+    const dynamic = releaseFaces==='dynamic' ? advanceFracture(
+      {state,source:previous?.source ?? state.nodes.map((_,i)=>i)},laws,durationS,maxStepS,maxSteps,restitution) : undefined
+    if (dynamic) state=dynamic.state
     // Ignore a rounding-scale remainder. Passing it to the constitutive model
     // can underflow an internal substep.
-    while (durationS - state.timeS > 8 * Number.EPSILON * durationS) {
+    while (!dynamic && durationS - state.timeS > 8 * Number.EPSILON * durationS) {
       if (state.steps >= maxSteps) invalid('Tetra step budget exceeded')
       state = stepTetra(state, laws, Math.min(maxStepS, durationS - state.timeS))
     }
     const beforeRelease = summarize(state, inspectTetra(state, laws))
-    const released = releaseFaces ? releaseTetraFaces(state, laws) : null
+    const released = releaseFaces===true ? releaseTetraFaces(state, laws) : null
     const final = released?.released ? summarize(released.state, inspectTetra(released.state, laws)) : beforeRelease
-    const kineticElasticPlasticChangeJ = final.kineticJ + final.elasticJ + final.plasticJ - initial.kineticJ
+    const kineticElasticPlasticChangeJ = final.kineticJ + final.elasticJ + final.plasticJ - initial.kineticJ - initial.elasticJ - initial.plasticJ
     const material = {
       preset: 'illustrative-porous-rock',
       basis: 'Illustrative SI material parameters',
       skeleton: {...law.skeleton, strengthLimit: null}, // Null denotes an unbounded strength cap.
       pores: law.pores,
     }
-    return {tetra: {
+    const cursor:TetraCursor|undefined=dynamic ? {state,source:dynamic.source,profile,loading,speedMs,restitution} : undefined
+    const output = released?.state ?? state
+    const result:AgentData = {tetra: {
       profile, model: 'Free 3D tetrahedral block with an initial axial velocity gradient',
       loading, speedMs, durationS, material,
       mesh: {sizeM: [1, 1, 1], bricks: [2, 1, 1], elements: state.elements.length, flawSeed: 0},
-      integration: {steps: state.steps, maxSteps, maxStepS},
+      integration: {steps: state.steps-startSteps, maxSteps, maxStepS},
+      ...(geometry && {geometry:{nodes:output.nodes,source:dynamic?.source ?? released?.source ?? state.nodes.map((_,i)=>i),
+        cells:output.elements.map(e=>({nodes:e.nodes,failed:e.point.pores.failed}))}}),
       initial, final,
       energy: {
         kineticElasticPlasticChangeJ,
-        compactionWorkJ: final.compactionJ,
+        compactionWorkJ: final.compactionJ-initial.compactionJ,
         interpretation: 'The change includes damage-related softening and time integration error. Compaction work is tracked separately by the material-point model.',
       },
-      release: {
+      release: dynamic ? {enabled:true,mode:'dynamic',...dynamic.release} : {
         enabled: releaseFaces, faces: released?.released ?? 0,
         addedNodes: final.nodes - beforeRelease.nodes,
         massChangeKg: final.massKg - beforeRelease.massKg,
@@ -109,6 +133,7 @@ export function inspectTetraExperiment(input: unknown): AgentData {
         contact: 'None after terminal release',
       },
     }}
+    return {result,cursor}
   } catch (error) {
     if (error instanceof RangeError) invalid(error.message)
     throw error

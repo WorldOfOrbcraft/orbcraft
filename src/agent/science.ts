@@ -3,9 +3,8 @@ import {AgentFault, fields, record, type AgentData} from './contracts'
 import type {ScienceModel} from './spec'
 
 type TrackModel = 'gravity' | 'collision'
-async function solve(model: Exclude<ScienceModel,TrackModel | 'climate' | 'voxel' | 'hydro'>, input: unknown): Promise<AgentData> {
+async function solve(model: Exclude<ScienceModel,TrackModel | 'climate' | 'voxel' | 'hydro' | 'tetra'>, input: unknown): Promise<AgentData> {
   switch (model) {
-    case 'tetra': return (await import('./tetra')).inspectTetraExperiment(input)
     case 'shock': return (await import('./shock')).inspectShock(input)
     case 'plastic': return (await import('./plastic')).inspectPlastic(input)
     case 'binary':
@@ -40,7 +39,8 @@ export class ScienceSession {
   private checkpoint?: {ref:string; cursor:ClimateCursor}
   private gravity?: {cursor:GravityCursor; timeS:number}
   private tracks: Partial<Record<TrackModel, Track>> = {}
-  private sequence = {gravity:0, collision:0, climate:0, voxel:0, hydro:0}
+  private sequence = {gravity:0, collision:0, climate:0, voxel:0, hydro:0, tetra:0}
+  private solid?: {ref:string;cursor:import('./tetra').TetraCursor}
   private experiments: Partial<Record<'shock'|'plastic'|'voxel'|'tetra',{input:unknown;result:AgentData}>> = {}
   private fluid?: {input:unknown;result:AgentData;ref:string;cursor:import('./hydro').HydroCursor}
 
@@ -141,12 +141,23 @@ export class ScienceSession {
       if (model === 'tetra') {
         record(input,'tetra')
         const {from,event,...settings} = input
-        const contact = from!==undefined || event!==undefined ? this.contact(from,event).impact : undefined
+        const resume = from!==undefined && event===undefined
+        const contact = event!==undefined ? this.contact(from,event).impact : undefined
         if (cached && isDeepStrictEqual(cached.input,input)) return structuredClone(cached.result)
-        if (contact) fields(settings,['profile','durationS','releaseFaces'],'contact tetra')
-        result = await solve(model,contact ? {...settings,loading:'compression',speedMs:contact.normalSpeedMps} : input)
+        if (resume && (!this.solid || this.solid.ref!==from)) return expired()
+        if (contact) fields(settings,['profile','durationS','releaseFaces','restitution','geometry'],'contact tetra')
+        const {evolveTetra}=await import('./tetra')
+        const run=evolveTetra(contact ? {...settings,loading:'compression',speedMs:contact.normalSpeedMps} : settings,
+          resume ? this.solid?.cursor : undefined)
+        result=run.result
+        record(result.tetra,'tetra result')
+        if (run.cursor) {
+          const ref='tetra-'+ ++this.sequence.tetra
+          this.solid={ref,cursor:run.cursor}
+          result.tetra.ref=ref
+          if (resume) result.tetra.from=from
+        }
         if (contact) {
-          record(result.tetra,'tetra result')
           result.tetra.source = {from,event,timeS:contact.timeS,transfer:'normal approach speed only'}
         }
       } else if (model === 'voxel') {

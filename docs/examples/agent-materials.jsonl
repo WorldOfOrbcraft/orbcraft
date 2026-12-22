@@ -7,3 +7,5 @@
 {"op":"inspect","hydro":{"from":"hydro-1","durationS":0.01}}
 {"op":"inspect","tetra":{"from":"collision-1","event":0}}
 {"op":"inspect","tetra":{"loading":"tension","speedMs":50}}
+{"op":"inspect","tetra":{"releaseFaces":"dynamic","durationS":0.000006,"speedMs":50,"restitution":0}}
+{"op":"inspect","tetra":{"from":"tetra-1","durationS":0.000074,"geometry":true}}
