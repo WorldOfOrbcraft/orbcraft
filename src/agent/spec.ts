@@ -40,6 +40,13 @@ function trajectoryFields(collision:boolean) {
     samples:{type:'integer',minimum:2,maximum:256},span:distance,profile:{enum:['offline','realtime']},
   }
 }
+const sample = {type:'integer',minimum:0,maximum:255,description:'Zero-based index in a collision recording.'}
+const shatter = {
+  fragments:{enum:['passive','keep'],description:'Use keep for secondary contacts.'},
+  splitSpeedMps:{type:'number',minimum:0,maximum:1e18},
+  minFragmentMassKg:{type:'number',minimum:0,maximum:1e40,description:'Omit to use lineage floors.'},
+  maxFragments:{type:'integer',minimum:2,maximum:16},
+}
 const scienceInputs = {
   binary:schema({m1Kg:{type:'number',exclusiveMinimum:0},m2Kg:{type:'number',exclusiveMinimum:0},
     semiMajorAxisM:{type:'number',exclusiveMinimum:0},eccentricity:{type:'number',minimum:0,exclusiveMaximum:1}},
@@ -67,8 +74,12 @@ const scienceInputs = {
   gravity: {...schema({...trajectoryFields(false),from:{type:'string'}}, ['durationS']),
     oneOf:[{required:['bodies','samples','span'],not:{required:['from']}},
       {required:['from'],not:{anyOf:[{required:['bodies']},{required:['profile']}]}}]},
-  collision:schema({...trajectoryFields(true),mode:{enum:['bounce','merge','shatter']}},
-    ['bodies','durationS','samples','span']),
+  collision:{...schema({...trajectoryFields(true),mode:{enum:['bounce','merge','shatter']},...shatter,
+    snapshots:{type:'boolean'},from:{type:'string'},sample},[]),
+    oneOf:[{required:['from','sample'],maxProperties:2},
+      {required:['bodies','durationS','samples','span'],not:{anyOf:[{required:['from']},{required:['sample']}]},
+        if:{anyOf:Object.keys(shatter).map(key=>({required:[key]}))},
+        then:{required:['mode'],properties:{mode:{const:'shatter'}}}}]},
 }
 export type ScienceModel = keyof typeof scienceInputs
 export const scienceModels = Object.keys(scienceInputs) as ScienceModel[]
@@ -82,6 +93,7 @@ export const agentTools = [
       kind: {enum: ['planet', 'map', 'hex', 'system', 'gas'], description: 'New scene only. Default planet.'},
       preset: {enum: presetNames},
       from: {type:'string',description:'Use the latest gravity.ref or collision.ref in this session as a new system scene.'},
+      sample,
       scene: {type: 'object'}, patch: {type: 'object', description: 'Arrays replace. Null restores a default.'},
       preview: {enum: ['single', 'quad', 'storyboard'], description: 'Return an image. Quad supports planet and gas. Storyboard supports planet, gas and system.'}, base, ...output,
     }),
@@ -140,7 +152,7 @@ export function agentSpec(topic = 'spec'): AgentData {
         orbit:'Elliptic Kepler equation. Mean anomaly to eccentric anomaly.',
         climate:'Illustrative evolution from scenario initial conditions. Optional segments and final temperature PNG.',
         gravity:'Integrate trajectories. Zero mass means a passive tracer. Continue with from and durationS.',
-        collision:'Positive masses only. Bounce, merge or shatter. Replay only for stable body identities.',
+        collision:'Positive masses. Bounce, merge or shatter. Use snapshots:true to record changing bodies. Read one snapshot with collision:{from,sample}, or freeze it with eval {from,sample}.',
         binary:'Peters binary radiation rates and time to cutoff within model limits.',
         star:'TOV equilibrium for a polytropic equation of state.',
         relativity:'Black hole scales, shadow and trajectories. Trajectory radius is in GM/c^2.',

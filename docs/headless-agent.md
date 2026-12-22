@@ -29,7 +29,8 @@ rtk proxy node scripts/agent.mjs batch docs/examples/agent-science.jsonl --dir .
 
 - **续算引力**。把上次的 `gravity.ref` 放进 `gravity.from`，指定本段 `durationS`，可调整 samples 和 span。沿用上段末尾的位置、速度和精度。startS、timeS 是累计物理秒，轨迹及漂移诊断只覆盖本段。与整段积分对比时请保持相同的步长。
 - **续算气候**。首次设 `climate.retain:true`，之后传 `climate.from`，只允许另传 durationS、segments 和 image。普通查询和失败请求保留续算点。新续算点替换旧点。引用仅在本会话有效，不随场景撤销恢复，也不能交给 eval。
-- **碰撞**。用正质量球体和 `collision.mode` 选择 bounce、merge 或 shatter。查看 events、finalBodies 和 diagnostics。仅当身份稳定且采样坐标可显示时才提供回放引用，可用 `eval.from` 接入导出。碎裂模型每次生成四块受引力影响、不再参与接触的碎片，未求解材料断裂。
+- **碰撞**。用正质量球体和 `collision.mode` 选择 bounce、merge 或 shatter。查看 events、finalBodies 和 diagnostics。身份稳定时可用 `eval.from` 回放完整轨迹。碎裂默认产生四块仅受引力影响的碎片。设 `fragments:"keep"` 开启二次接触，`splitSpeedMps` 控制碎裂速度阈值，`maxFragments` 限制每次生成数量（2–16）。默认按初代最小碎片质量限制级联，可用 `minFragmentMassKg` 指定下限。事件中的 fragmentFloor 表示阻止碎裂的质量下限。该模型未求解材料断裂。
+- **天体数量变化**。参见[碎片示例](examples/agent-fragments.jsonl)。设 `collision.snapshots:true` 保存各采样点，用顶层 `compact:true` 省略整组快照。用 `inspect` 的 `collision:{from,sample}` 读取物理状态，用 `eval` 的 `{from,sample}` 导入静止场景。sample 从 0 开始，末帧为 snapshotCount 减一。原始速度保存在快照中。最多 128 个在场天体，场景最多显示 64 个，超限拒绝导入。下一次不同的成功碰撞求解会替换记录。
 
 - **气候**。可用 `segments` 连续推进 1 至 24 段，每段为 `durationS` 秒，总计至多 86400 秒、4096 个子步。返回最终状态汇总及各段的收支与残差。只为末帧出图。下一条请求从情景初值重新开始或命中缓存。
 - **引力**。输入位置、速度、质量、半径的单位依次为 m、m/s、kg、m。0 kg 表示测试粒子。使用牛顿点质量和定步长速度 Verlet 法，离线与实时档每个采样间隔分别积分 16 和 4 步。检查能量漂移、最小采样间距与重叠警告。没有碰撞响应或软化，近距离相遇应增加采样并对照收敛。采样间的穿越可能漏检。

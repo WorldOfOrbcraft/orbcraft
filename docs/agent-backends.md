@@ -2,7 +2,7 @@
 
 在独立包中运行 `node scripts/agent.mjs spec science` 查询七种计算模型的参数。用 `node scripts/agent.mjs batch docs/examples/agent-science.jsonl --dir ./science-output` 运行连续气候实验和牛顿引力回放。后者将物理时长压缩为四秒，CSV 时间为回放秒。紧凑模式省略轨迹数组。需要跨进程交接时请保存完整的 gravity.scene 与诊断。
 
-用 `node scripts/agent.mjs batch docs/examples/agent-continuation.jsonl --dir ./continuation-output` 试用续算。gravity.from 和 climate.from 推进同一会话的物理状态，eval.from 加载引力或碰撞回放。合并和碎裂改变天体身份时仅输出事件、末态和诊断。
+用 `node scripts/agent.mjs batch docs/examples/agent-continuation.jsonl --dir ./continuation-output` 试用续算。gravity.from 和 climate.from 推进同一会话的物理状态，eval.from 加载引力或碰撞回放。用 `node scripts/agent.mjs batch docs/examples/agent-fragments.jsonl --dir ./fragments-output` 试用二次碰撞。天体数量变化时，设 snapshots 为 true 记录快照，按从零开始的 sample 读取物理状态或导出静止场景。
 
 从 `27af8d51` 盘点后加入内置动画与缓存。运行 `node scripts/agent.mjs spec media` 查询当前包。五类场景共 50 个输出选项，其中 43 个可在 PATH 为空的 Node 环境生成。包含跨场景同名格式。批量配方另有 13 个选项。
 

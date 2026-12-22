@@ -26,7 +26,7 @@ function expired(): never {
   throw new AgentFault('invalid_input', 'Unknown or expired simulation reference in this session')
 }
 
-type Track = {input:unknown; ref:string; scene?:AgentData; summary:AgentData}
+type Track = {input:unknown; ref:string; scene?:AgentData; summary:AgentData; snapshots?:unknown[]}
 type GravityCursor = Awaited<ReturnType<typeof import('./gravity').evolveGravity>>['cursor']
 type ClimateCursor = import('./climate').ClimateCursor
 
@@ -39,7 +39,23 @@ export class ScienceSession {
   private tracks: Partial<Record<TrackModel, Track>> = {}
   private sequence = {gravity:0, collision:0, climate:0}
 
-  scene(ref:string): AgentData {
+  private sample(ref:unknown, index:unknown) {
+    const track = this.tracks.collision
+    if (!track || track.ref !== ref || !track.snapshots) return expired()
+    if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index >= track.snapshots.length)
+      throw new AgentFault('invalid_input','Expected a zero-based collision sample within the recorded range')
+    return {track, snapshot:track.snapshots[index]}
+  }
+
+  async scene(ref:string, index?:unknown): Promise<AgentData> {
+    if (index !== undefined) {
+      const {track,snapshot} = this.sample(ref,index)
+      record(track.input,'collision')
+      const {collisionFrame} = await import('./collisionFrame')
+      return collisionFrame(snapshot,track.summary.initialBodies,track.input.span,track.summary.profile)
+    }
+    if (this.tracks.collision?.ref === ref && !this.tracks.collision.scene && this.tracks.collision.snapshots)
+      throw new AgentFault('invalid_input','Select a sample for this collision reference')
     for (const track of Object.values(this.tracks))
       if (track?.ref === ref && track.scene) return structuredClone(track.scene)
     return expired()
@@ -85,17 +101,29 @@ export class ScienceSession {
     if (model !== 'gravity' && model !== 'collision') return solve(model, input)
     if (compact !== undefined && typeof compact !== 'boolean')
       throw new AgentFault('invalid_input', 'Expected a boolean compact flag')
+    if (model === 'collision') {
+      record(input,'collision')
+      if (input.from !== undefined) {
+        fields(input,['from','sample'],'collision sample')
+        const {snapshot} = this.sample(input.from,input.sample)
+        return {collision:{ref:input.from,sample:input.sample,snapshot:structuredClone(snapshot)}}
+      }
+    }
     let track = this.tracks[model]
     if (!track || !isDeepStrictEqual(input, track.input)) {
       const response = model === 'gravity' ? await this.integrate(input)
         : (await (await import('./collision')).inspectCollision(input)).collision
       record(response, model + ' result')
-      const {scene, ...summary} = response
+      const {scene, snapshots, ...summary} = response
+      if (snapshots !== undefined && !Array.isArray(snapshots))
+        throw new AgentFault('invalid_input','Expected collision snapshots')
       if (scene !== undefined) record(scene, model + ' scene')
       const ref = model + '-' + ++this.sequence[model]
-      this.tracks[model] = track = {input, ref, scene, summary}
+      this.tracks[model] = track = {input, ref, scene, summary, snapshots}
     }
-    const {ref, summary, scene} = track
-    return {[model]:structuredClone({...summary, ...(scene && {ref}), ...(!compact && scene && {scene})})}
+    const {ref, summary, scene, snapshots} = track
+    return {[model]:structuredClone({...summary, ...((scene || snapshots) && {ref}),
+      ...(snapshots && {snapshotCount:snapshots.length, ...(!compact && {snapshots})}),
+      ...(!compact && scene && {scene})})}
   }
 }

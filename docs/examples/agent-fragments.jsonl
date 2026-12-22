@@ -1,0 +1,4 @@
+{"op":"inspect","compact":true,"collision":{"mode":"shatter","fragments":"keep","snapshots":true,"durationS":2,"samples":3,"span":40,"bodies":[{"name":"A","color":"#ffddaa","radius":1,"massKg":1,"z":-5,"vz":5},{"name":"B","color":"#99bbff","radius":1,"massKg":1,"z":5,"vz":-5},{"name":"C","color":"#aaffaa","radius":1,"massKg":0.1,"y":3}]}}
+{"op":"inspect","collision":{"from":"collision-1","sample":2}}
+{"op":"eval","from":"collision-1","sample":0,"base":0}
+{"op":"eval","from":"collision-1","sample":2,"base":1,"name":"debris","out":["png","json"]}

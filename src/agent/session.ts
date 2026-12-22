@@ -258,11 +258,12 @@ export function createOrbcraftAgent({directory = 'orbcraft-out', fonts}: AgentOp
       }
     }
     if (op !== 'eval') invalid('Unknown operation ' + op)
-    fields(args, ['kind', 'scene', 'preset', 'from', 'patch', 'base', 'preview', 'name', 'out', 'options'], op)
+    fields(args, ['kind', 'scene', 'preset', 'from', 'sample', 'patch', 'base', 'preview', 'name', 'out', 'options'], op)
+    if (args.sample !== undefined && args.from === undefined) invalid('sample requires a collision reference')
     if (args.from !== undefined) {
-      fields(args, ['from','base','preview','name','out','options'], op)
+      fields(args, ['from','sample','base','preview','name','out','options'], op)
       if (typeof args.from !== 'string' || !science) invalid('Expected a current simulation scene reference')
-      args.scene = science.scene(args.from)
+      args.scene = await science.scene(args.from,args.sample)
       args.kind = 'system'
     }
     if ((args.scene === undefined && args.preset === undefined) === (args.patch === undefined))

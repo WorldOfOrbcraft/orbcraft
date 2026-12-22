@@ -7,7 +7,10 @@ import type {SystemBody} from './systemTypes'
 const coordinateLimit = 1e18
 const playbackDuration = 4
 const maxEvents = 512
+const maxLiveBodies = 128
+const maxSnapshotBodies = 32768
 const bodyFields = ['name', 'color', 'radius', 'massKg', 'x', 'y', 'z', 'vx', 'vy', 'vz']
+const shatterFields = ['fragments', 'splitSpeedMps', 'minFragmentMassKg', 'maxFragments']
 
 function invalid(message: string): never {
   throw new AgentFault('invalid_input', message)
@@ -26,12 +29,13 @@ function bodyState({id, mass, radius, x, y, z = 0, vx, vy, vz = 0}: OrbitalBody)
 }
 
 function eventAt(impact: OrbitalImpact, startS: number) {
-  const {kind, a, b, x, y, z = 0, speed, normalSpeed, energy, merged, fragments} = impact
+  const {kind, a, b, x, y, z = 0, speed, normalSpeed, energy, merged, fragments, fragmentFloor} = impact
   const timeS = startS + impact.time
   if (![timeS, x, y, z, speed, normalSpeed, energy].every(Number.isFinite))
     invalid('Collision integration produced an invalid event')
   return {kind, a, b, timeS, positionM: [x, y, z], speedMps: speed, normalSpeedMps: normalSpeed,
-    energyJ: energy, fragments: fragments.map(bodyState), ...(merged === undefined ? {} : {merged})}
+    energyJ: energy, fragments: fragments.map(bodyState), ...(merged === undefined ? {} : {merged}),
+    ...(fragmentFloor === undefined ? {} : {fragmentFloor})}
 }
 
 function measure(bodies: readonly OrbitalBody[]) {
@@ -69,10 +73,18 @@ function measure(bodies: readonly OrbitalBody[]) {
 /** Integrate spatial contacts in SI units. Renderable tracks use four seconds of playback. */
 export async function inspectCollision(input: unknown): Promise<AgentData> {
   record(input, 'collision')
-  fields(input, ['bodies', 'durationS', 'samples', 'span', 'profile', 'mode'], 'collision')
+  fields(input, ['bodies', 'durationS', 'samples', 'span', 'profile', 'mode', 'snapshots', ...shatterFields], 'collision')
   const {mode: profile} = agentProfile(input.profile)
-  const {mode = 'bounce'} = input
+  const {mode = 'bounce', fragments = 'passive', snapshots: captureSnapshots = false} = input
   if (mode !== 'bounce' && mode !== 'merge' && mode !== 'shatter') invalid('mode must be bounce, merge or shatter')
+  if (mode !== 'shatter' && shatterFields.some(key => Object.hasOwn(input, key)))
+    invalid('Fragment settings require shatter mode')
+  if (fragments !== 'passive' && fragments !== 'keep') invalid('fragments must be passive or keep')
+  if (typeof captureSnapshots !== 'boolean') invalid('snapshots must be a boolean')
+  const splitSpeed = input.splitSpeedMps === undefined ? 0 : bounded(input.splitSpeedMps, 0, coordinateLimit, 'splitSpeedMps')
+  const minFragmentMass = input.minFragmentMassKg === undefined ? 'lineage' : bounded(input.minFragmentMassKg, 0, 1e40, 'minFragmentMassKg')
+  const maxFragments = input.maxFragments === undefined ? 4 : bounded(input.maxFragments, 2, 16, 'maxFragments')
+  if (!Number.isInteger(maxFragments)) invalid('maxFragments must be an integer')
   const durationS = bounded(input.durationS, Number.MIN_VALUE, 1e15, 'durationS')
   const samples = bounded(input.samples, 2, 256, 'samples')
   if (!Number.isInteger(samples)) invalid('samples must be an integer')
@@ -106,8 +118,10 @@ export async function inspectCollision(input: unknown): Promise<AgentData> {
   const initialBodies = state.map(body => ({...bodyState(body), name: bodies[body.id].name, color: bodies[body.id].color}))
   const initial = measure(state)
   const stepper = createCollisionStepper(state, {gravity: G, restitution: 1, merge: mode === 'merge',
-    splitSpeed: mode === 'shatter' ? 0 : Infinity, maxFragments: 4, fragments: 'passive'})
+    splitSpeed: mode === 'shatter' ? splitSpeed : Infinity, minFragmentMass, maxFragments, fragments})
   const events: ReturnType<typeof eventAt>[] = []
+  const snapshots = captureSnapshots ? [{timeS: 0, bodies: state.map(bodyState)}] : undefined
+  let snapshotBodies = snapshots ? state.length : 0
   let stableIdentities = true, withinSceneBounds = true
   for (let sample = 1; sample < samples; sample++) {
     for (let substep = 0; substep < stepsPerSample; substep++) {
@@ -122,13 +136,21 @@ export async function inspectCollision(input: unknown): Promise<AgentData> {
       }
       if (impacts.length >= solverContactLimit || events.length + impacts.length > maxEvents)
         invalid('Collision event budget exceeded')
+      if (impacts.length && stepper.size > maxLiveBodies) invalid('Collision live body budget exceeded')
       const startS = ((sample - 1) * stepsPerSample + substep) * stepS
       for (const impact of impacts) {
         events.push(eventAt(impact, startS))
         stableIdentities &&= impact.kind === 'bounce'
       }
     }
-    if (sample === samples - 1 || (stableIdentities && withinSceneBounds)) state = stepper.bodies()
+    const lastSample = sample === samples - 1
+    if (snapshots || lastSample || (stableIdentities && withinSceneBounds)) state = stepper.bodies()
+    if (snapshots) {
+      snapshotBodies += state.length
+      if (snapshotBodies > maxSnapshotBodies) invalid('Collision snapshot body budget exceeded')
+      const timeS = lastSample ? durationS : sample * stepsPerSample * stepS
+      snapshots.push({timeS, bodies: state.map(bodyState)})
+    }
     if (stableIdentities && withinSceneBounds) {
       const t = playbackDuration * sample / (samples - 1)
       for (const {id, x, y, z = 0} of state) {
@@ -152,5 +174,5 @@ export async function inspectCollision(input: unknown): Promise<AgentData> {
     model: 'Newtonian gravity with contact-clamped forces and illustrative spherical collisions',
     integrator: 'fixed-step velocity Verlet with swept-sphere contacts',
     initialBodies, finalBodies, events, diagnostics: {initial, final, stableIdentities, ...(sceneOmitted && {sceneOmitted})},
-    ...(scene && {scene})}}
+    ...(scene && {scene}), ...(snapshots && {snapshots})}}
 }
