@@ -1,6 +1,6 @@
 import {geometryKernel, segmentHits} from '../native/geometry'
 import earcut from 'earcut'
-import type {Position} from 'geojson'
+import type {Position} from '../core/geojson'
 import type {ContentRef, Region, RegionAssignment, RegionLayer} from './types'
 import {EdgeTable, groupBy, sharedRingIndex, openLength, openRing, polygonsOf, SegmentGrid, type Ring, type RingIndex} from './kernel'
 import {pointInRings, ringArea, scanlinePoint} from '../geometry/planar'

@@ -1,4 +1,4 @@
-import type {Feature, FeatureCollection, Geometry, LineString, MultiLineString, Point, Position} from 'geojson'
+import type {Feature, FeatureCollection, Geometry, LineString, MultiLineString, Point, Position} from '../core/geojson'
 import {child, childText, childrenNamed, parseXml, type XmlElement} from './xml'
 
 export {parseXml, XmlError, type XmlElement} from './xml'

@@ -1,5 +1,5 @@
 /** The headless surface is data-only. Implementations own no paths outside the host's request directory. */
-export type AgentKind = 'planet' | 'map' | 'hex' | 'system'
+export type AgentKind = 'planet' | 'map' | 'hex' | 'system' | 'gas'
 export type AgentData = Record<string, unknown>
 export type AgentPreview = 'single' | 'quad' | 'storyboard'
 export interface ExportOptions {

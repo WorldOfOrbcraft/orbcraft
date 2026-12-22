@@ -257,7 +257,7 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
       await page.goto(nativeServer.resolvedUrls!.local[0])
       await expect(page).toHaveTitle('native globes ready')
     } finally {await nativeServer.close()}
-    Object.assign(host.dependencies, {react: 'latest', geotiff: 'latest', 'procedural-planets': 'latest'})
+    Object.assign(host.dependencies, {react: 'latest', geotiff: 'latest'})
     await install()
     for (const runtime of ['node', 'bun']) importSubpaths(runtime, withReact)
     host.dependencies.itowns = 'latest'

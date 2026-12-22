@@ -76,6 +76,7 @@ test('only the atlas globe imports a GPU projection, shared image helpers stay i
   const reaching = files.filter(file => !named(file).startsWith('gpu')).flatMap(file =>
     [...readFileSync(file, 'utf8').matchAll(/["'][./]+(gpu(?:\.js|\/[^"']+))["']/g)].map(m => [named(file), m[1]]))
   expect(reaching.sort()).toEqual([
+    ['integration-procedural-native.js', 'gpu/discs/canvas.js'], ['integration-procedural-native.js', 'gpu/discs/relief.js'],
     ['paleo/globe.js', 'gpu/by-id/orthographic.js'], ['paleo/globe.js', 'gpu/layers.js'],
     ['solar-surface.js', 'gpu/surfaceImage.js'],
     ['three-atmosphere.js', 'gpu/atmosphereScattering.js'], ['three-atmosphere.js', 'gpu/eclipse.js'], ['three-atmosphere.js', 'gpu/pointLights.js'],

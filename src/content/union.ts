@@ -1,4 +1,4 @@
-import type {MultiPolygon, Polygon} from 'geojson'
+import type {MultiPolygon, Polygon} from '../core/geojson'
 import type {RegionLayer} from './types'
 import type {TopologyOptions} from './regions'
 import {buildRegionTopology, dissolveTopologyLayer, topologyGeometry, type RegionTopology} from './topology'

@@ -1,6 +1,6 @@
 import {geoRotation, type GeoProjection} from 'd3-geo'
 import {projectionFrames, type FrameReading} from '../core/frames'
-import type {Position} from 'geojson'
+import type {Position} from '../core/geojson'
 import {RAD} from '../core/angles'
 
 /** Caps wider than this are not used: everything below needs its points well inside a hemisphere. */

@@ -18,6 +18,10 @@ export const mediaLimits = {
   diameterM: {type:'number', minimum:0.01, maximum:10000, description:'Unity or Unreal longest dimension. Defaults to 2 m.'},
 } as const
 
+export const gasFiles = /* @__PURE__ */ Object.freeze({
+  png:'gas.png', texture:'surface.png', glb:'gas.glb', json:'gas.json',
+  gif:'gas.gif', apng:'gas.apng', mp4:'gas.mp4', webm:'gas.webm',
+})
 export const systemFiles = /* @__PURE__ */ Object.freeze({
   png: 'system.png', storyboard: 'storyboard.png', mp4: 'system.mp4', webm: 'system.webm',
   glb: 'system.glb', animated: 'system-animated.glb', wav: 'motion.wav',
@@ -40,7 +44,7 @@ export function mediaType(file:string) {
 
 /** Generated from the same filenames as the writers. No codecs are loaded by discovery. */
 export function mediaCatalog() {
-  const sources={planet:planetFiles,system:systemFiles,map:mapFiles,hex:hexFiles}
+  const sources={gas:gasFiles,planet:planetFiles,system:systemFiles,map:mapFiles,hex:hexFiles}
   return Object.fromEntries(Object.entries(sources).map(([kind,files])=>[kind,
     Object.entries(files).map(([format,file])=>({
       format,file,mimeType:mediaType(file),

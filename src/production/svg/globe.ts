@@ -1,4 +1,4 @@
-import type {Position} from 'geojson'
+import type {Position} from '../../core/geojson'
 import {douglasPeucker} from '../../geometry/simplify'
 import {RAD, wrapLongitude} from '../../core/angles'
 

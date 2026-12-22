@@ -1,4 +1,4 @@
-import type {Feature, FeatureCollection, GeoJsonProperties, Geometry, MultiLineString, Position} from 'geojson'
+import type {Feature, FeatureCollection, GeoJsonProperties, Geometry, MultiLineString, Position} from '../core/geojson'
 
 /**
  * TopoJSON (specification 1.0) to GeoJSON without dependencies. Shared arcs are decoded once per call; quantized

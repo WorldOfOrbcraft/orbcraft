@@ -1,4 +1,4 @@
-import type {Feature, FeatureCollection, Geometry, Position} from 'geojson'
+import type {Feature, FeatureCollection, Geometry, Position} from '../core/geojson'
 import {nestRings} from '../geometry/nestRings'
 
 /**

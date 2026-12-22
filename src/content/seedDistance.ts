@@ -1,4 +1,4 @@
-import type {Position} from 'geojson'
+import type {Position} from '../core/geojson'
 import type {PartitionCellPath, PartitionCells, PartitionSeed} from './seeds'
 import {RAD} from '../core/angles'
 

@@ -4,7 +4,7 @@ import {dirname, join, relative, resolve} from 'node:path'
 
 // Build from sources so a core-only checkout needs no optional engines or full dist.
 const pkg = JSON.parse(readFileSync('package.json', 'utf8'))
-const entries = new Map([['.', 'core/standalone'], ['./projections/raw', 'projections/raws']])
+const entries = new Map([['.', 'core/standalone'], ['./projections/raw', 'projections/raws'], ['./gas', 'procedural/gasSettings'], ['./gas/surface', 'procedural/gasSurface'], ['./gas/frame', 'agent/gasFrame'], ['./gas/glb', 'agent/gasGlb']])
 for (const key of Object.keys(pkg.exports)) {
   if (!key.startsWith('./physics/') && ![
     './physics', './execution-profile', './core/random', './geodesy/gravity', './geodesy/bodies',

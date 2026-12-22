@@ -1,5 +1,5 @@
 import {encodeArcs} from '../native/regions'
-import type {MultiPolygon, Polygon} from 'geojson'
+import type {MultiPolygon, Polygon} from '../core/geojson'
 import type {RegionLayer} from './types'
 import type {DetailLevels} from './simplify'
 import type {TopologyProblem} from './regions'

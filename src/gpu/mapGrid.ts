@@ -90,10 +90,11 @@ const RAW: Record<string, RawVector> = {
   equirectangular(x, y, v, o) {
     return lonLatVector(x, y, v, o)
   },
-  // d3-geo-projection mollweideBromleyRaw(√2/(π/2), √2, π).invert.
+  // Match src/projections/raws.ts exactly. Points beyond the poles are invalid, not clamped.
+  // mollweideBromleyRaw(√2/(π/2), √2, π).invert.
   mollweide(x, y, v, o) {
-    const theta = asin(y / Math.SQRT2)
-    return lonLatVector(x / (Math.SQRT2 / HALF_PI * Math.cos(theta)), asin((2 * theta + Math.sin(2 * theta)) / PI), v, o)
+    const theta = Math.asin(y / Math.SQRT2)
+    return lonLatVector(x / (Math.SQRT2 / HALF_PI * Math.cos(theta)), Math.asin((2 * theta + Math.sin(2 * theta)) / PI), v, o)
   },
 }
 function lonLatVector(lambda: number, phi: number, v: Out, o: number) {
@@ -107,8 +108,8 @@ function lonLatVector(lambda: number, phi: number, v: Out, o: number) {
 const RAW_LON_LAT: Record<string, (x: number, y: number, out: Out) => void> = {
   equirectangular(x, y, out) { out[0] = x; out[1] = y },
   mollweide(x, y, out) {
-    const theta = asin(y / Math.SQRT2)
-    out[0] = x / (Math.SQRT2 / HALF_PI * Math.cos(theta)); out[1] = asin((2 * theta + Math.sin(2 * theta)) / PI)
+    const theta = Math.asin(y / Math.SQRT2)
+    out[0] = x / (Math.SQRT2 / HALF_PI * Math.cos(theta)); out[1] = Math.asin((2 * theta + Math.sin(2 * theta)) / PI)
   },
 }
 

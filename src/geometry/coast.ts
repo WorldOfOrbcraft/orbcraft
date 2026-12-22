@@ -1,5 +1,5 @@
 // Extracted from homo/shared/coast.ts; provenance in docs/extraction.json.
-import type {MultiLineString, Position} from 'geojson'
+import type {MultiLineString, Position} from '../core/geojson'
 import {douglasPeucker, keptPoints} from './simplify'
 /** Display-only Douglas–Peucker LOD (`douglasPeucker` of `./simplify`, in projected units when `project` is given); source coordinates remain unchanged. */
 export function simplifyCoast(shape: MultiLineString, tolerance: number, project?: (point: [number, number]) => [number, number] | null): MultiLineString {

@@ -1,4 +1,4 @@
-import type {LineString, MultiLineString, MultiPolygon, Polygon, Position} from 'geojson'
+import type {LineString, MultiLineString, MultiPolygon, Polygon, Position} from '../core/geojson'
 import type {RegionLayer} from './types'
 import {encodeRegionTopology, SHARED_REGION_ENCODING_FORMAT, type EncodingCheck} from './encode'
 import {encodeRecords, RECORD_ENCODING_FORMAT, type GeometryRecord, type RecordGeometry} from './encodeRecords'

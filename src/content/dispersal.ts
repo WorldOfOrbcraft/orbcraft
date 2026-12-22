@@ -1,6 +1,6 @@
 import {RAD} from '../core/angles'
 import {centralAngle, greatCircleInterpolator} from '../core/sphereMath'
-import type {Feature, LineString, MultiLineString} from 'geojson'
+import type {Feature, LineString, MultiLineString} from '../core/geojson'
 import type {LonLat} from '../core/types'
 import type {Dispersal, DispersalLeg, RouteStatus} from './types'
 import {anchorFrame, isCrossFrameLeg, isEndpointLeg, legProgress} from './legs'

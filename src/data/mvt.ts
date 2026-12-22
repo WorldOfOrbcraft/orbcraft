@@ -1,4 +1,4 @@
-import type {Feature, Geometry, Position} from 'geojson'
+import type {Feature, Geometry, Position} from '../core/geojson'
 import type {Bounds} from '../core/types'
 import {inflateBytes, isGzip} from './gzip'
 import {wrapLongitude} from '../core/angles'

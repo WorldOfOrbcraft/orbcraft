@@ -1,4 +1,4 @@
-import type {FeatureCollection, MultiPolygon, Polygon} from 'geojson'
+import type {FeatureCollection, MultiPolygon, Polygon} from '../core/geojson'
 import {RAD as radiansPerDegree} from '../core/angles'
 import {centralAngle, destinationByAngle, greatCircleInterpolator, initialBearing} from '../core/sphereMath'
 import type {LonLat, Planet, VectorFeature, VectorLayer} from '../core/types'

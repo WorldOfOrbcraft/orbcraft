@@ -1,4 +1,4 @@
-import type {Geometry, LineString, MultiLineString, MultiPolygon, Polygon} from 'geojson'
+import type {Geometry, LineString, MultiLineString, MultiPolygon, Polygon} from '../core/geojson'
 import type {LonLat} from '../core/types'
 
 /** Bilingual reader text. Applications choose the language; English is required. */
@@ -618,7 +618,7 @@ export interface Region {
   name: LocalizedText
   parent?: string
   kind?: 'land' | 'water' | 'space' | (string & {})
-  geometry: import('geojson').Polygon | import('geojson').MultiPolygon
+  geometry: import('../core/geojson').Polygon | import('../core/geojson').MultiPolygon
   /** 0.17.0: how this region's boundary was arrived at (else the layer's). */
   placement?: Placement
   attributes?: Record<string, AttributeValue>

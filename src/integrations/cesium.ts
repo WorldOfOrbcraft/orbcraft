@@ -1,4 +1,4 @@
-import type {Geometry} from 'geojson'
+import type {Geometry} from '../core/geojson'
 import type {Camera, Planet, VectorFeature} from '../core/types'
 import type {ExternalBackend} from './backend'
 import {resolveQuality, type QualityOptions} from '../core/quality'

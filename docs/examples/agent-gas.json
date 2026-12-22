@@ -1,0 +1,12 @@
+{
+  "op": "eval",
+  "kind": "gas",
+  "scene": {
+    "preset": "ringed",
+    "params": {"seed": 42},
+    "longitude": 20,
+    "latitude": 18
+  },
+  "name": "ringed-42",
+  "out": ["png", "texture", "glb", "json"]
+}

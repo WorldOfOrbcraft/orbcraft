@@ -1,4 +1,4 @@
-import type {LineString, MultiLineString, MultiPoint, MultiPolygon, Point, Polygon, Position} from 'geojson'
+import type {LineString, MultiLineString, MultiPoint, MultiPolygon, Point, Polygon, Position} from '../core/geojson'
 import type {RegionLayer} from './types'
 import {exactDigits, LIMIT, Reader, Writer} from './encode'
 

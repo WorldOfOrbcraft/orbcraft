@@ -1,4 +1,4 @@
-import type {MultiPolygon, Position} from 'geojson'
+import type {MultiPolygon, Position} from '../../core/geojson'
 import {douglasPeucker} from '../../geometry/simplify'
 
 /**

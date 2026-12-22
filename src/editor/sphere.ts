@@ -1,6 +1,6 @@
 // Minimal unit-sphere vector arithmetic for the editor (no planet radius: angles only). Since 0.23.0 these are names
 // for core/sphereMath, the library's one implementation; the editor's names stay exported from here.
-import type {Position} from 'geojson'
+import type {Position} from '../core/geojson'
 import {cross3, dot3, fromUnitVector, interpolateGreatCircle, toUnitVector, vectorAngle} from '../core/sphereMath'
 import type {LonLat} from '../core/types'
 

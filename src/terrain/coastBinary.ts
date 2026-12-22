@@ -1,5 +1,5 @@
 // Extracted from homo/shared/coastBinary.ts; provenance in docs/extraction.json.
-import type{MultiLineString}from'geojson'
+import type{MultiLineString}from'../core/geojson'
 const SCALE=10_000_000,MAGIC=0x314f4348
 /** Lossless for source coordinates rounded to seven decimal places. */
 export function encodeCoast(shape:MultiLineString):Uint8Array{

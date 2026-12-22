@@ -1,6 +1,6 @@
 // Projection-free vector editing: a plain-data state, commands that return new states and share structure with the
 // old ones, and an undo/redo history. Nothing here mutates what it is given.
-import type {Geometry, Position} from 'geojson'
+import type {Geometry, Position} from '../core/geojson'
 import type {LonLat, VectorFeature} from '../core/types'
 import {fixWinding, checkPosition} from './validate'
 import {cross, dot, toLonLat, toVector, type Vec} from './sphere'

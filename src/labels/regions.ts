@@ -1,6 +1,6 @@
 // Candidates for region labels: where in a region a label may go, worked out once from its source geometry in the
 // frame's own units (`regionLabelAnchors`), then put on the canvas each frame (`regionLabelCandidates`).
-import type {Polygon, MultiPolygon, Position} from 'geojson'
+import type {Polygon, MultiPolygon, Position} from '../core/geojson'
 import {regionLabelPoint} from '../content/spatial'
 import type {LabelOffset, LabelProjection, LabelProjector} from './candidates'
 import {labelProjector, offsetLabelCandidates} from './candidates'

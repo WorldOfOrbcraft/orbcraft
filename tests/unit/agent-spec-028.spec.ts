@@ -8,13 +8,14 @@ import {AgentFault, type AgentData, type Prepare} from '../../src/agent/contract
 import {createOrbcraftAgent} from '../../src/agent/session'
 import {agentSpec, agentTools} from '../../src/agent/spec'
 
-type Kind = 'planet' | 'map' | 'hex' | 'system'
+type Kind = 'planet' | 'map' | 'hex' | 'system' | 'gas'
 type Probe = [number, number]
 
-const kinds: readonly Kind[] = ['planet', 'map', 'hex', 'system']
+const kinds: readonly Kind[] = ['planet', 'map', 'hex', 'system', 'gas']
 const root = new URL('../../', import.meta.url)
-const entry = {planet: 'preparePlanet', map: 'prepareMap', hex: 'prepareHex', system: 'prepareSystem'} as const
+const entry = {gas:'prepareGas',planet: 'preparePlanet', map: 'prepareMap', hex: 'prepareHex', system: 'prepareSystem'} as const
 const probes: Record<Kind, Probe[]> = {
+  gas: [[0,0],[170,84]],
   planet: [[75, 18], [0, 0], [-180, -90], [179.9, 89.9]],
   map: [[12, 20], [-170, -60]],
   system: [[0,0],[-5,0.7],[20,20]],
@@ -24,6 +25,7 @@ const probes: Record<Kind, Probe[]> = {
 /** Backends are loaded on demand so this spec does not pull every headless module into the others. */
 async function backend(kind: Kind): Promise<Prepare> {
   switch (kind) {
+    case 'gas': return (await import('../../src/agent/gas')).prepareGas
     case 'planet': return (await import('../../src/agent/planet')).preparePlanet
     case 'map': return (await import('../../src/agent/map')).prepareMap
     case 'system': return (await import('../../src/agent/system')).prepareSystem

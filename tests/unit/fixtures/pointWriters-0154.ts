@@ -1,7 +1,7 @@
 // The writers of 0.15.4 (src/data/pointWriters.ts at fb961e9), kept unchanged so that
 // tests/unit/data-points-write-0155.spec.ts can compare 0.15.5's output with theirs byte for byte.
 
-import type {Feature, FeatureCollection, Geometry, Position} from 'geojson'
+import type {Feature, FeatureCollection, Geometry, Position} from '../../../src/core/geojson'
 
 // Writers for the formats that points.ts reads. Each writes what the caller passes and nothing else: no notice,
 // licence or source line is added (pass one as a document name or description, or as a property). What a writer

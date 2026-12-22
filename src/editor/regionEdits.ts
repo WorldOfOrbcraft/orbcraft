@@ -3,7 +3,7 @@
 // borders move together) on the layer's regions read as features; the result is a pack edit (`EditOp`) and the
 // partition is checked before and after with `checkRegionTopology`, the check `validateContentPack` runs: an edit that
 // brings a problem the layer did not have is refused (or, with `policy: 'report'`, returned with it).
-import type {Geometry, Position} from 'geojson'
+import type {Geometry, Position} from '../core/geojson'
 import type {VectorFeature} from '../core/types'
 import {PACK_KEYS, applyDocOps, getAt, sameDocValue, setOp, type DocOp} from '../content/docPath'
 import {checkRegionTopology, regionAdjacency, type TopologyOptions, type TopologyProblem} from '../content/regions'

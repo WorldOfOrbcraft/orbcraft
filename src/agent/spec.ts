@@ -1,6 +1,6 @@
 import {AgentFault, type AgentData} from './contracts'
 
-import {mediaCatalog, mediaLimits, planetFiles, systemFiles, mapFiles, hexFiles} from './formats'
+import {mediaCatalog, mediaLimits, planetFiles, gasFiles, systemFiles, mapFiles, hexFiles} from './formats'
 import {presetGuide, presetNames} from './presets'
 
 const base = {type: 'integer', minimum: 0, description: 'Require this current revision.'}
@@ -27,14 +27,14 @@ const runGuide = {
   hashes: 'run.json lists recipeHash, each output input hash and SHA-256, and outputHash over all files: equal recipes give equal outputHash',
 }
 const schema = (properties: AgentData, required: string[] = []) => ({type: 'object', properties, required, additionalProperties: false})
-const topics = ['spec', 'media', 'planet', 'map', 'hex', 'system', 'modules', 'presets', 'run', 'scene', 'timeline', 'model']
+const topics = ['spec', 'media', 'planet', 'map', 'hex', 'system', 'gas', 'modules', 'presets', 'run', 'scene', 'timeline', 'model']
 /** Only the five operations below are advertised. Backend fields are queried on demand. */
 export const agentTools = [
   {
     name: 'orbcraft_eval',
     description: 'Start with scene or a planet preset and optional scene overrides. Edit with patch. Validate before commit. Optional preview and files in one call. See inspect for examples.',
     inputSchema: schema({
-      kind: {enum: ['planet', 'map', 'hex', 'system'], description: 'New scene only. Default planet.'},
+      kind: {enum: ['planet', 'map', 'hex', 'system', 'gas'], description: 'New scene only. Default planet.'},
       preset: {enum: presetNames},
       scene: {type: 'object'}, patch: {type: 'object', description: 'Arrays replace. Null restores a default.'},
       preview: {enum: ['single', 'quad', 'storyboard'], description: 'Return an image. Quad is planet only. Storyboard supports planet and system.'}, base, ...output,
@@ -98,7 +98,7 @@ export function agentSpec(topic = 'spec'): AgentData {
       save: {op: 'export', base: 2, name: 'ice-31', out: ['png', 'glb']},
       batch: {op: 'run', name: 'set-1', recipe: {format: 'orbcraft-run/1', variants: [{id: 'ice', patch: {palette: 'ice'}}], outputs: [{format: 'png'}, {format: 'map-pdf', paper: 'a4'}]}},
       media: {codecs:{op:'inspect',codecs:true},audio:{op:'inspect',audio:true},system:{op:'inspect',topic:'system'}},
-      help: 'Batch uses op. Omit op in MCP arguments or call(op, args). Inspect presets for video and model examples, or planet, system, map or hex for fields. Arrays replace. Patch null removes a field.',
+      help: 'Batch uses op. Omit op in MCP arguments or call(op, args). Inspect presets for video and model examples, or planet, gas, system, map or hex for fields. Arrays replace. Patch null removes a field.',
     }
     case 'media': {
       const kinds=mediaCatalog()
@@ -125,6 +125,16 @@ export function agentSpec(topic = 'spec'): AgentData {
       preview: ['single', 'quad', 'storyboard'], out: Object.keys(planetFiles), options: structuredClone(mediaLimits),
       video: 'MP4 and WebM require local FFmpeg. Inspect timeline, preview a zero-based frame or request storyboard.',
       models: 'animated includes motion, pbr embeds textures and LODs. unity and unreal use diameterM. Raw STL uses metres. Print uses sizeMm.',
+    }
+    case 'gas': return {
+      kind: 'gas', data: 'Illustrative seeded cloud bands and vortices. No inference of measured weather.',
+      example: {kind:'gas',scene:{preset:'ringed',params:{seed:42},longitude:20,latitude:18}},
+      presets:['gasGiant','iceGiant','ringed','toxic','nebular'], profile:'offline (default) or realtime',
+      fields:{width:'32..4096',height:'32..4096',textureWidth:'even 64..4096, height is half',segments:'8..512',
+        longitude:'east degrees',latitude:'north degrees',time:'surface time in seconds',turns:'-100..100',
+        fps:'1..60',duration:'seconds, max 60 and 1800 frames',params:'inspect scene for editable defaults, patch merges individual fields. gasStormScale 0..8, gasRingOpacity 0..1, enabled ring radii 1 < inner < outer <= 100'},
+      probe:'longitude, latitude in degrees to baked sRGB', preview:['single'],out:Object.keys(gasFiles),
+      animation:'Turntable of one frozen surface. Change time to evolve cloud patterns. GIF and video use a black background. MP4 needs even dimensions.',
     }
     case 'system': return {
       kind: 'system', data: 'Illustrative constant velocities or sampled paths, no gravitational integration.',
@@ -157,7 +167,7 @@ export function agentSpec(topic = 'spec'): AgentData {
       preview: ['single'], out: Object.keys(hexFiles), csv: 'Settled grid cells gx,gy,cost with accumulated cost.',
     }
     case 'modules': return {
-      headless: ['planet', 'map', 'hex', 'system'],
+      headless: ['planet', 'map', 'hex', 'system', 'gas'],
       libraryOnly: {
         geometry: ['./geometry/simplify', './content/frames', './content/hex'], data: ['./data', './terrain/shade'],
         science: ['./physics', './simulation/solvers'], assets: ['./production/node', './production/formats'],

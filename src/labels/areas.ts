@@ -2,7 +2,7 @@
 // `drawPlaneRegions` (which keep no label anchors), only outlined (`painter.outline`), or are a list of anchors or
 // points the page already has, handed to a `createMapLabels` set as the painter's `regions` hand theirs over.
 // Anchors, candidates, fallbacks and the request are those of `labels.regions`; only the source differs.
-import type {Position} from 'geojson'
+import type {Position} from '../core/geojson'
 import {labelProjector, nudgeOffsets, offsetLabelCandidates, type LabelOffset, type LabelProjection, type LabelProjector} from './candidates'
 import type {MapLabels} from './compose'
 import {shrinkOrShift, withFallbacks, type LabelVariant} from './fallback'

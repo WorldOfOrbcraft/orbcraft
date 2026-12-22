@@ -18,7 +18,7 @@ function imports(dir: string) {
 }
 
 test('core depends only on its projection library', () => {
-  expect(imports('core')).toEqual(['d3-geo', 'geojson'])
+  expect(imports('core')).toEqual(['d3-geo'])
 })
 
 test('renderer and world packs stay independent of each other', () => {

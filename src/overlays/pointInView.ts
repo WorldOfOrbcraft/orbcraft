@@ -1,5 +1,5 @@
 import type {GeoProjection} from 'd3-geo'
-import type {Position} from 'geojson'
+import type {Position} from '../core/geojson'
 import {capBeyondSide, capState, sphereView} from './caps'
 import {RAD} from '../core/angles'
 

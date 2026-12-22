@@ -9,7 +9,7 @@
 // Since 0.18.0 (docs/proj-0180.md).
 import type {RawRows} from '../core/rawRows'
 
-const PI = 3.141592653589793, HALF_PI = 1.5707963267948966, EPSILON = 1e-6
+const PI = 3.141592653589793, EPSILON = 1e-6
 /** d3-geo-projection's sinuMollweidePhi and sinuMollweideY: where Goode's homolosine changes from the sinusoidal map to Mollweide's. */
 const SINU_MOLLWEIDE_PHI = 0.7109889596207567, SINU_MOLLWEIDE_Y = 0.0528035274542
 
@@ -27,7 +27,8 @@ function bromleyTheta(cp: number, phi: number) {
 
 /** d3-geo-projection's Mollweide raw projection (mollweide.js, `mollweideBromleyRaw(√2 / (π/2), √2, π)`), with its inverse. */
 export function mollweideRaw(): RowedRaw {
-  const cx = Math.SQRT2 / HALF_PI, cy = Math.SQRT2, cp = PI
+  // Precompute Math.SQRT2 / (Math.PI / 2) for the projection bundle.
+  const cx = 0.9003163161571062, cy = Math.SQRT2, cp = PI
   const raw = ((lambda: number, phi: number) => {
     phi = bromleyTheta(cp, phi)
     return [cx * lambda * Math.cos(phi), cy * Math.sin(phi)]

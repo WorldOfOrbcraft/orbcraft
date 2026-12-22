@@ -1,4 +1,4 @@
-import type {MultiPolygon, Position} from 'geojson'
+import type {MultiPolygon, Position} from '../core/geojson'
 import {contourAreas, contourLines} from '../data/contours'
 import type {Production} from './scene'
 import {shotAt} from './timeline'

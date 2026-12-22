@@ -1,5 +1,5 @@
 import {accumulateD8, accumulateDInfinityInPlace, flowDirectionsDInfinity, flowReceiversD8, priorityFlood, receiverOrder} from '../native/grid'
-import type {MultiPolygon, Polygon, Position} from 'geojson'
+import type {MultiPolygon, Polygon, Position} from '../core/geojson'
 import type {ElevationGrid, ElevationGridView, LonLat, VectorFeature, VectorLayer} from '../core/types'
 import {nestRings} from '../geometry/nestRings'
 import {pointInRing, ringArea2} from '../geometry/planar'

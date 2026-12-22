@@ -34,11 +34,12 @@ function isJson(value: unknown, depth = 0): boolean {
 
 async function prepare(kind: unknown, input: AgentData, previous?: PreparedScene): Promise<PreparedScene> {
   switch (kind) {
+    case 'gas': return (await import('./gas')).prepareGas(input, previous)
     case 'planet': return (await import('./planet')).preparePlanet(input, previous)
     case 'map': return (await import('./map')).prepareMap(input, previous)
     case 'system': return (await import('./system')).prepareSystem(input)
     case 'hex': return (await import('./hex')).prepareHex(input, previous)
-    default: return invalid('kind must be planet, system, map or hex')
+    default: return invalid('kind must be planet, gas, system, map or hex')
   }
 }
 
@@ -53,7 +54,16 @@ function edit(active: PreparedScene, patch: AgentData) {
       delete scene[key]
     } else scene[key] = value
   }
-  if ((active.kind==='system' || active.kind==='planet') && scene.profile!==active.scene.profile) {
+  if (active.kind === 'gas') {
+    const switched = scene.preset !== active.scene.preset
+    if (switched && !Object.hasOwn(patch, 'params')) delete scene.params
+    if (!switched && patch.params) {
+      record(patch.params, 'gas params')
+      scene.params = {...active.scene.params as AgentData, ...patch.params}
+    }
+    if (scene.profile !== active.scene.profile && !Object.hasOwn(patch,'textureWidth')) delete scene.textureWidth
+  }
+  if ((active.kind==='gas' || active.kind==='system' || active.kind==='planet') && scene.profile!==active.scene.profile) {
     for (const key of ['width','height','segments']) if (!Object.hasOwn(patch,key)) delete scene[key]
   }
   if (active.kind === 'planet') {
@@ -178,11 +188,11 @@ export function createOrbcraftAgent({directory = 'orbcraft-out', fonts}: AgentOp
       const mode = previewMode(args.preview), frame = args.frame
       if (frame !== undefined && (typeof frame !== 'number' || !Number.isSafeInteger(frame) || frame < 0 ||
           args.at !== undefined || mode !== undefined && mode !== 'single' || args.topic !== undefined && args.topic !== 'timeline'))
-        invalid('Use a zero-based planet or system frame with a single preview or timeline')
+        invalid('Use a zero-based planet, gas or system frame with a single preview or timeline')
       if (mode !== undefined) {
         if (args.topic !== undefined || args.at !== undefined) invalid('Choose a preview, topic or probe')
         const state = current()
-        if (frame !== undefined && !state.timeline) invalid('Frames require a planet or system')
+        if (frame !== undefined && !state.timeline) invalid('Frames require a planet, gas or system')
         const image = await cachedMedia(mode+':'+(frame??0),()=>state.preview(mode,frame))
         const timeline = mode === 'storyboard' || frame !== undefined ? await state.timeline?.(frame) : undefined
         previewRev = rev
@@ -193,7 +203,7 @@ export function createOrbcraftAgent({directory = 'orbcraft-out', fonts}: AgentOp
         if (args.at !== undefined || typeof topic !== 'string') invalid('Choose one topic or one point')
         if (topic === 'model' || topic === 'timeline') {
           const state = current()
-          if (!state.model || !state.timeline) invalid('Model and timeline require a planet or system')
+          if (!state.model || !state.timeline) invalid('Model and timeline require a planet, gas or system')
           return {...describe(state), [topic]: topic === 'model' ? await state.model() : await state.timeline(frame)}
         }
         if (topic !== 'scene') return {spec: agentSpec(topic)}

@@ -1,5 +1,5 @@
 // Extracted from homo/shared/coastComposite.ts; provenance in docs/extraction.json.
-import type{MultiLineString,Position}from'geojson'
+import type{MultiLineString,Position}from'../core/geojson'
 import type{Bounds}from'../core/types'
 import{wrapLongitude}from'../core/angles'
 /** Clip global segments outside the regional rectangle; no synthetic edge closure. */

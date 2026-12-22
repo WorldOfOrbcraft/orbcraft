@@ -1,4 +1,4 @@
-import type {Feature as GeoFeature, FeatureCollection as GeoFeatureCollection, Geometry, Point, Position} from 'geojson'
+import type {Feature as GeoFeature, FeatureCollection as GeoFeatureCollection, Geometry, Point, Position} from '../core/geojson'
 
 type Feature = GeoFeature<Geometry | null>
 type FeatureCollection = GeoFeatureCollection<Geometry | null>

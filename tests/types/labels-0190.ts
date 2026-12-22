@@ -1,6 +1,6 @@
 // 0.19.0 lib-labels (docs/labels-0190.md): what sites wrote with casts in 0.17.0 type-checks without them.
 import {geoEqualEarth, geoOrthographic, type GeoProjection} from 'd3-geo'
-import type {Feature, MultiPolygon, Polygon} from 'geojson'
+import type {Feature, MultiPolygon, Polygon} from '../../src/core/geojson'
 import {topologyToLayers, type Region, type RegionTopology} from '../../src/content/index.ts'
 import {graticule} from '../../src/guides/index.ts'
 import {graticuleLabelRequests, labelProjector, regionLabelAnchors, regionLabelCandidates, type LabelProjection} from '../../src/labels/index.ts'

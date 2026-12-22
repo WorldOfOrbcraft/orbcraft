@@ -1,4 +1,4 @@
-import type {Position} from 'geojson'
+import type {Position} from '../core/geojson'
 import type {Region, RegionLayer} from './types'
 import type {TopologyOptions} from './regions'
 import {indexRings, openLength, polygonsOf, type Ring} from './kernel'

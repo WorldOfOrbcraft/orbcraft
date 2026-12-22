@@ -227,12 +227,12 @@ suite('display simplification', () => {
   measure('simplify a 200000-vertex multipolygon for display', () => {
     const source = {type: 'MultiPolygon' as const, coordinates: coastRings.map(r => [r.slice()])}
     const simplified = mapDisplayDetail(source, 3)
-    return (simplified as import('geojson').MultiPolygon).coordinates.reduce((sum, polygon) => sum + polygon[0].length, 0)
+    return (simplified as import('../../src/core/geojson').MultiPolygon).coordinates.reduce((sum, polygon) => sum + polygon[0].length, 0)
   })
 
   measure('simplify the same 200000 vertices at another zoom level', () => {
     const simplified = mapDisplayDetail({type: 'MultiPolygon' as const, coordinates: coastRings.map(r => [r])}, 4)
-    return (simplified as import('geojson').MultiPolygon).coordinates.reduce((sum, polygon) => sum + polygon[0].length, 0)
+    return (simplified as import('../../src/core/geojson').MultiPolygon).coordinates.reduce((sum, polygon) => sum + polygon[0].length, 0)
   })
 })
 
@@ -261,7 +261,7 @@ suite('plate drift', () => {
   const driftLayer = [{id: 'coast', visible: true, features: coastRings.slice(0, 6).map((r, i) => ({id: String(i), geometry: {type: 'Polygon' as const, coordinates: [r]}}))}]
   measure('reconstruct plate drift for terrain and 60000 vertices', () => {
     const result = reconstructPlateDrift(terrainGrid, driftLayer, driftModel, 25)
-    return [result.terrain.values[12345], (result.layers[0].features[3].geometry as import('geojson').Polygon).coordinates[0][500]]
+    return [result.terrain.values[12345], (result.layers[0].features[3].geometry as import('../../src/core/geojson').Polygon).coordinates[0][500]]
   })
 })
 

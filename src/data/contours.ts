@@ -1,4 +1,4 @@
-import type {MultiPolygon, Position} from 'geojson'
+import type {MultiPolygon, Position} from '../core/geojson'
 import type {ElevationGridView} from '../core/types'
 import {linkDirectedEdges, nestRings, vertexIds} from '../geometry/nestRings'
 import {cellSegments} from './contourCells'

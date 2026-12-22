@@ -1,5 +1,5 @@
 // Extracted from homo/shared/coastEstimate.ts; provenance in docs/extraction.json.
-import type{MultiPolygon}from'geojson'
+import type{MultiPolygon}from'../core/geojson'
 /** Four-connected flood fill over a row-major grid from the seed cells that `open` accepts.
  * `wrapX` joins the first and last column, as on a global longitude grid. Seeds that are
  * not open are skipped. Optional through rejects individual cell edges, leaving the samples intact. */

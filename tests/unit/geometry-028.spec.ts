@@ -1,7 +1,7 @@
 // geometry-028 (docs/geometry-028.md): Douglas–Peucker measured against the great-circle arcs d3 draws, in the display
 // detail of zoom and drag previews, and the view culling of `drawVectors`.
 import {afterAll, beforeAll, describe, expect, test} from 'bun:test'
-import type {Position} from 'geojson'
+import type {Position} from '../../src/core/geojson'
 import {lcg} from '../../src/core/random.ts'
 import {douglasPeucker, douglasPeuckerWeights, keptPoints, maskOfWeights, sphericalDouglasPeucker, sphericalDouglasPeuckerWeights} from '../../src/geometry/simplify.ts'
 import {mapDisplayDetail} from '../../src/geometry/mapDisplayDetail.ts'

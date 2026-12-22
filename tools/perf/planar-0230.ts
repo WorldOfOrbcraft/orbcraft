@@ -9,7 +9,7 @@
 // runs, and the table shows the median over the rounds, in milliseconds.
 import {join, resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
-import type {Position} from 'geojson'
+import type {Position} from '../../src/core/geojson'
 import {lcg} from '../../src/core/random'
 import {median as medianOf} from '../../src/perf/stats'
 

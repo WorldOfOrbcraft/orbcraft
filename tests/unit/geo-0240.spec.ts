@@ -2,7 +2,7 @@
 // from an outline (plane and sphere), cylindrical charts, layers cut at build time and whole-grid hillshade.
 import {test, expect, describe} from 'bun:test'
 import {geoContains, geoInterpolate} from 'd3-geo'
-import type {MultiPolygon, Polygon} from 'geojson'
+import type {MultiPolygon, Polygon} from '../../src/core/geojson'
 import {lcg} from '../fixtures/random'
 import {wrapLongitude, wrapLongitudeTo, skyLongitude, fromSkyLongitude, RAD} from '../../src/core/angles.ts'
 import {arcAngle, centralAngle, fromUnitVector, fromUnitVectorTo, greatCircleInterpolator, interpolateGreatCircle, toUnitVector} from '../../src/core/sphereMath.ts'

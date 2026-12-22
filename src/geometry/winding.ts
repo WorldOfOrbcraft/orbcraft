@@ -1,4 +1,4 @@
-import type {MultiPolygon, Polygon, Position} from 'geojson'
+import type {MultiPolygon, Polygon, Position} from '../core/geojson'
 import {windingOf, windPolygonForD3} from '../geodesy/sphereWinding'
 
 /**

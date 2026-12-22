@@ -1,4 +1,4 @@
-import type {Geometry} from 'geojson'
+import type {Geometry} from '../../src/core/geojson'
 
 type Shape = Exclude<Geometry, GeoJSON.GeometryCollection>
 

@@ -34,7 +34,7 @@ const regionCalls = (projection: import('d3-geo').GeoProjection, geometry: { typ
   const [[x0, y0], [x1, y1]] = projection.clipExtent()!
   return (drawRegions(testContext(painter(x1 - x0, y1 - y0)), projection, {id: 'test', title: {en: 'Test'}, claims: [], regions: [{id: 'r', name: {en:'r'}, geometry}]})[0].path as Path2D & Recorded).calls
 }
-const whole = (projection: import('d3-geo').GeoProjection, geometry: import('geojson').Geometry | null) => {const path = new Recorded(); geoPath(projection, path)(geometry!); return path.calls}
+const whole = (projection: import('d3-geo').GeoProjection, geometry: import('../../src/core/geojson').Geometry | null) => {const path = new Recorded(); geoPath(projection, path)(geometry!); return path.calls}
 
 describe('a line on a map without a clip circle is not cut at a point on the cut of the map', () => {
   test('from the south pole to the north pole after an edge across the cut (runCorpus, seed 7)', () => {

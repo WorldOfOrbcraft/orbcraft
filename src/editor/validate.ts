@@ -1,7 +1,7 @@
 // Checks for edited geometries. On the sphere edges are great-circle arcs, as d3-geo draws them; on a plane they are
 // straight segments and positions have no range.
 import {windPolygonForD3} from '../geodesy/sphereWinding'
-import type {Geometry, Position} from 'geojson'
+import type {Geometry, Position} from '../core/geojson'
 import type {LonLat, VectorFeature} from '../core/types'
 import {arcsMeet} from './sphere'
 import {RAD} from '../core/angles'

@@ -41,11 +41,11 @@ export const LOBED_FRAMES = [interruptedHomolosine.frame, interruptedMollweide.f
 type Projection = import('d3-geo').GeoProjection
 type Frame = import('../../src/core/frames').ProjectionFrame
 type Region = import('../../src/content/types').Region
-type Sample = import('geojson').LineString | import('geojson').MultiLineString | Region['geometry']
+type Sample = import('../../src/core/geojson').LineString | import('../../src/core/geojson').MultiLineString | Region['geometry']
 type CorpusOptions = {
   views: number; seed?: number; maps?: readonly string[]; perView?: number; meridians?: number; crowd?: number; whole?: boolean
   between?: () => void; sharpness?: number; cylinders?: readonly string[]; cylinderShare?: number
-  onWrong?: (failure: {name: string; projection: Projection; geometry: Sample; viewed: import('geojson').Geometry | null}) => void
+  onWrong?: (failure: {name: string; projection: Projection; geometry: Sample; viewed: import('../../src/core/geojson').Geometry | null}) => void
 }
 type CanvasOptions = Omit<CorpusOptions, 'onWrong'> & {
   circles?: number; draw: typeof import('../../src/overlays/regions').drawRegions
@@ -101,7 +101,7 @@ const parallelsOf = (random: () => number) => {
 }
 
 /** What d3 draws of a geometry: the calls it makes on a canvas, one after the other. */
-export const drawn = (projection: import('d3-geo').GeoProjection, geometry: import('geojson').Geometry | null) => {
+export const drawn = (projection: import('d3-geo').GeoProjection, geometry: import('../../src/core/geojson').Geometry | null) => {
   const out: (string | number)[] = []
   const context = {
     beginPath() {},

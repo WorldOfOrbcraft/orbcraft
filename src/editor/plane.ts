@@ -1,6 +1,6 @@
 // Plane arithmetic for the editor: positions are [x, y] in units the host chooses (metres of a plan, pixels of a
 // schematic image, the degrees of a flat chart read as plain numbers), edges are straight segments between them.
-import type {Position} from 'geojson'
+import type {Position} from '../core/geojson'
 import type {LonLat} from '../core/types'
 import {pointInRings, ringArea2} from '../geometry/planar'
 

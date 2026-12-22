@@ -1,22 +1,26 @@
 import {test} from 'bun:test'
 import assert from 'node:assert/strict'
-import Martini from '@mapbox/martini'
+import {createHash} from 'node:crypto'
+import martiniGolden from '../fixtures/martini-golden.json'
 import {adaptiveTerrainMesh} from '../../src/terrain/martini.ts'
 import {advanceGravity} from '../../src/simulation/gravity.ts'
 import {hexLattice,hexPartition} from '../../src/content/hex.ts'
 import {surfaceBatch,surfacePainter} from '../../src/terrain/surface.ts'
 import {encodeRegionLayers} from '../../src/content/encode.ts'
 
+// SHA-256 of vertices and triangles from @mapbox/martini 0.2.0, in loop order below.
+const meshHash=(data: ArrayBufferView)=>createHash('sha256').update(new Uint8Array(data.buffer,data.byteOffset,data.byteLength)).digest('hex')
 test('RTIN preserves triangle winding, shared midpoint errors and vertex order',()=>{
+  let caseIndex=0
   for(const n of [3,5,17,65,257]){
     const data=Float32Array.from({length:n*n},(_,i)=>Math.sin(i*.67)*100+Math.cos(i*.33)*12)
-    const tile=new Martini(n).createTile(data)
     for(const threshold of [0,8,80,150,300]){
-      const mesh=adaptiveTerrainMesh(data,n,threshold), ref=tile.getMesh(threshold)
-      assert.ok(Buffer.from(mesh.vertices.buffer).equals(Buffer.from(ref.vertices.buffer)),n+' vertices '+threshold)
-      assert.ok(Buffer.from(mesh.triangles.buffer).equals(Buffer.from(ref.triangles.buffer)),n+' triangles '+threshold)
+      const mesh=adaptiveTerrainMesh(data,n,threshold), ref=martiniGolden[caseIndex++]
+      assert.equal(meshHash(mesh.vertices),ref[0],n+' vertices '+threshold)
+      assert.equal(meshHash(mesh.triangles),ref[1],n+' triangles '+threshold)
     }
   }
+  assert.equal(caseIndex,martiniGolden.length)
 })
 test('large gravity follows the same two massive bodies with zero-mass tracers',()=>{
   const bodies: import('../../src/simulation/gravity').GravityBody[] = [0,1].map(i=>({mu:10,positionM:[i*10,0,0],velocityMps:[0,i,0]}))

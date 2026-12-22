@@ -1,4 +1,4 @@
-import type {MultiPolygon, Polygon, Position} from 'geojson'
+import type {MultiPolygon, Polygon, Position} from '../core/geojson'
 import {pointInRing, ringArea2, ringBox, scanlinePoint} from './planar'
 
 /**

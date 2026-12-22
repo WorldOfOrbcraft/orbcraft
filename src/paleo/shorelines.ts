@@ -1,5 +1,5 @@
 import {geoContains} from 'd3-geo'
-import type {FeatureCollection, MultiPolygon, Polygon} from 'geojson'
+import type {FeatureCollection, MultiPolygon, Polygon} from '../core/geojson'
 import {safeRelativePath, fetchVerified, parseVerifiedJson} from '../data/verified'
 import {rewindForD3} from '../geometry/winding'
 import type {Shoreline} from './globe'

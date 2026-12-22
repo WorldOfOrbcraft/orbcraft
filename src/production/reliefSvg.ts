@@ -1,6 +1,6 @@
 import {RAD, DEG} from '../core/angles'
 import {EARTH_RADIUS_M} from '../core/physicalConstants'
-import type {Position} from 'geojson'
+import type {Position} from '../core/geojson'
 import {contourAreas, contourLines} from '../data/contours'
 import {bandField, bit, EXPOSED, LAKE, LAND, missingField, prepare, rangeOf, SEA, signedField, type Prepared} from './svg/reliefGrid'
 import {pathData, projectX, projectY, ringsOf, toRun, lengthOf, type Frame, type Pen, type Pt, type Run} from './svg/reliefPaths'

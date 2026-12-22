@@ -1,4 +1,4 @@
-import type {Position} from 'geojson'
+import type {Position} from '../core/geojson'
 
 /**
  * Planar ring geometry (0.23.0, `./geometry/planar`): the one implementation of signed areas, even-odd point tests,

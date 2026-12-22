@@ -31,7 +31,7 @@ export async function mountITowns(container: HTMLElement, camera: Camera, planar
       clearFlat()
       for (const layer of layers) if (layer.visible) for (const feature of layer.features) {
         const color = feature.fill ?? feature.stroke ?? '#e2b465'
-        const visit = (geometry: import('geojson').Geometry): void => {
+        const visit = (geometry: import('../core/geojson').Geometry): void => {
           if (geometry.type === 'GeometryCollection') {geometry.geometries.forEach(visit); return}
           if (geometry.type === 'MultiPoint') {geometry.coordinates.forEach(coordinates => visit({type: 'Point', coordinates})); return}
           if (geometry.type === 'MultiLineString') {geometry.coordinates.forEach(coordinates => visit({type: 'LineString', coordinates})); return}

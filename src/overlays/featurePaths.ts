@@ -1,5 +1,5 @@
 import {geoPath, type GeoPermissibleObjects, type GeoProjection} from 'd3-geo'
-import type {Polygon} from 'geojson'
+import type {Polygon} from '../core/geojson'
 import {timeSlicer, type SliceOptions} from '../data/slices'
 import {isSpherical, projectionKey} from './regionDraw'
 import {polarKey, woundForSphere, type PolarRings} from './regions'

@@ -2,7 +2,7 @@
 // markers, line names and graticule labels gathered into one list and laid out once (`layoutLabels`, or a
 // `createLabelLayoutCache` during a gesture). Every site wrote this gathering itself (nirn, westeros, teyvat, arda,
 // azeroth, serina...); the generators, the fallbacks and the layout are the ones of this module, unchanged.
-import type {MultiPolygon, Polygon} from 'geojson'
+import type {MultiPolygon, Polygon} from '../core/geojson'
 import type {GraticuleLine} from '../guides/graticule'
 import type {LabelLayoutCache} from './cache'
 import {lineLabelCandidates, nudgeOffsets, pointLabelCandidates, type LabelOffset, type LabelProjection, type LineLabelOptions, type PointLabelOptions} from './candidates'

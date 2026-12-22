@@ -1,4 +1,4 @@
-import type {MultiPolygon, Polygon, Position} from 'geojson'
+import type {MultiPolygon, Polygon, Position} from '../core/geojson'
 import type {Region, RegionLayer} from './types'
 import {sharedRingIndex, polygonsOf, VertexTable} from './kernel'
 import type {TopologyOptions} from './regions'

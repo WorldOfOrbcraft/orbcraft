@@ -1,4 +1,4 @@
-import type {Position} from 'geojson'
+import type {Position} from '../core/geojson'
 import type {Region} from './types'
 import {mulberry32Next, mulberry32Value} from '../core/random'
 

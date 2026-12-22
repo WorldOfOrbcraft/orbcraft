@@ -1,4 +1,4 @@
-import type { Geometry } from 'geojson'
+import type { Geometry } from './geojson'
 
 export type LonLat = [longitude: number, latitude: number]
 export type Pixel = [x: number, y: number]

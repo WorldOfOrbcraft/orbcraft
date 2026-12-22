@@ -1,5 +1,5 @@
 import {describe, expect, test} from 'bun:test'
-import type {Position} from 'geojson'
+import type {Position} from '../../src/core/geojson'
 import {flatBox, flatRingsOf, innerPoint, pointInFlatRing, pointInFlatRings, pointInRing, pointInRings, poleOfInaccessibility, ringArea, ringArea2, ringArea2Local, segmentDistance2, signedDistance} from '../../src/geometry/planar.ts'
 import {douglasPeucker, douglasPeuckerWeights, keepThirdCorner, keptPoints, maskOfWeights} from '../../src/geometry/simplify.ts'
 import {linkDirectedEdges, nestRings} from '../../src/content/nestRings.ts'

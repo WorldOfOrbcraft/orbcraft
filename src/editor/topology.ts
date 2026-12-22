@@ -4,7 +4,7 @@
 // changes nothing it is given; the editor (`VectorEditorOptions.topology`) and the tools (`./tools`) use them, and a
 // host can execute them itself.
 import {geoContains} from 'd3-geo'
-import type {Geometry, Polygon, Position} from 'geojson'
+import type {Geometry, Polygon, Position} from '../core/geojson'
 import type {LonLat, VectorFeature} from '../core/types'
 import {kindOf, partsOf, withParts, type VectorCommand, type VertexRef} from './vector'
 import {fixWinding, selfIntersection} from './validate'

@@ -1,4 +1,4 @@
-import type {Geometry, Position} from 'geojson'
+import type {Geometry, Position} from '../core/geojson'
 import type {LonLat, Planet, VectorLayer} from '../core/types'
 import {copyGridResult, prepareKernel} from '../native/kernels'
 import type {ElevationGrid} from '../core/elevationGrid'

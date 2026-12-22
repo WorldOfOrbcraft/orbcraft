@@ -1,5 +1,5 @@
 import {describe, expect, test} from 'bun:test'
-import type {Polygon, Position} from 'geojson'
+import type {Polygon, Position} from '../../src/core/geojson'
 import {RegionEditError, createPackSession, mergePackRegions, packLayerProblems, reshapePackBorder, splitPackRegion} from '../../src/editor/model'
 import {reshapeBorder, snapPosition} from '../../src/editor/topology'
 import {applyCommand} from '../../src/editor/vector'

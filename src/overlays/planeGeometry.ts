@@ -1,5 +1,5 @@
 import type {GeoProjection} from 'd3-geo'
-import type {Feature, FeatureCollection, Geometry, LineString, MultiLineString, MultiPolygon, Position} from 'geojson'
+import type {Feature, FeatureCollection, Geometry, LineString, MultiLineString, MultiPolygon, Position} from '../core/geojson'
 import {clipExtentOf, clippedAway, placeBox, planeOf, type Plane} from './plane'
 
 
@@ -31,9 +31,9 @@ export type Viewable = Geometry | Feature<Geometry | null> | FeatureCollection<G
 export interface GeometryView {
   (geometry: LineString): LineString | MultiLineString | null
   (geometry: MultiLineString): MultiLineString | null
-  (geometry: import('geojson').Polygon): import('geojson').Polygon | null
+  (geometry: import('../core/geojson').Polygon): import('../core/geojson').Polygon | null
   (geometry: MultiPolygon): MultiPolygon | null
-  (geometry: import('geojson').GeometryCollection): import('geojson').GeometryCollection | null
+  (geometry: import('../core/geojson').GeometryCollection): import('../core/geojson').GeometryCollection | null
   (geometry: Geometry): Geometry | null
   <P>(feature: Feature<Geometry | null, P>): Feature<Geometry | null, P> | null
   <P>(features: FeatureCollection<Geometry | null, P>): FeatureCollection<Geometry | null, P> | null

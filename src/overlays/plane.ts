@@ -1,5 +1,5 @@
 import type {GeoProjection} from 'd3-geo'
-import type {MultiPolygon, Polygon} from 'geojson'
+import type {MultiPolygon, Polygon} from '../core/geojson'
 
 /**
  * Plane frames as d3 draws them: the projection read off as a matrix, and what follows from it

@@ -1,7 +1,7 @@
 // Extracted from evo/src/utils/mapDisplayDetail.ts; provenance in docs/extraction.json.
 import type { GeoPermissibleObjects } from 'd3-geo'
 import { geoArea } from 'd3-geo'
-import type { GeoJsonObject, FeatureCollection, Feature, Geometry, Position } from 'geojson'
+import type { GeoJsonObject, FeatureCollection, Feature, Geometry, Position } from '../core/geojson'
 import { keptPoints, maskOfWeights, sphericalDouglasPeuckerWeights } from './simplify'
 
 const cache = new WeakMap<GeoPermissibleObjects, Map<number, GeoPermissibleObjects>>()

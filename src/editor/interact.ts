@@ -3,7 +3,7 @@
 // position clipped off the canvas) can be neither picked nor snapped to. On a plane (`surface: 'plane'`) the view is a
 // PlaneView, such as d3's geoIdentity, positions are [x, y] in the host's units and edges are straight.
 import {geoContains, type GeoProjection} from 'd3-geo'
-import type {Geometry} from 'geojson'
+import type {Geometry} from '../core/geojson'
 import type {LonLat, Pixel, VectorFeature} from '../core/types'
 import {visiblePointProjector} from '../core/projection'
 import {partsOf, ringsOf, type VertexRef} from './vector'

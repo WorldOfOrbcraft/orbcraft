@@ -1,5 +1,5 @@
 import {geoStream, type GeoProjection, type GeoStream} from 'd3-geo'
-import type {Geometry} from 'geojson'
+import type {Geometry} from '../core/geojson'
 import type {Pixel} from '../core/types'
 import type {PickHit, Picker} from './pick'
 import {pointInFlatRings} from '../geometry/planar'

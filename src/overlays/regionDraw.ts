@@ -1,6 +1,6 @@
 import {planeOutline} from '../core/planeOutline'
 import {geoIdentity, geoPath, type GeoPermissibleObjects, type GeoProjection} from 'd3-geo'
-import type {MultiPolygon, Polygon} from 'geojson'
+import type {MultiPolygon, Polygon} from '../core/geojson'
 import type {Region, RegionLayer, WorldFrame} from '../content/types'
 import {timeSlicer, type SliceOptions} from '../data/slices'
 import {regionColors, type MapThemeSlice} from './theme'

@@ -7,7 +7,7 @@ import {createSnapIndex, pickFeature, pointerToLonLat, segmentPath, snapPointer,
 import {validateFeature, type ValidationIssue} from './validate'
 import type {EditSurface} from './plane'
 import type {FeatureVertex} from './topology'
-import type {Position} from 'geojson'
+import type {Position} from '../core/geojson'
 
 /**
  * 0.18.0: a tool of one's own (`VectorEditorOptions.tools`), chosen with `setTool(name)`. The editor hands it the

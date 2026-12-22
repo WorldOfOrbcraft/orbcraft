@@ -187,7 +187,7 @@ const band = (centre: [number, number], radius: number, width: number, from: num
 const pointsIn = (polygons: readonly (readonly (readonly GeoJSON.Position[])[])[]) => polygons.reduce((sum, polygon) => sum + polygon.reduce((part, outline) => part + outline.length, 0), 0)
 const unitsIn = (polygons: readonly (readonly (readonly GeoJSON.Position[])[])[]) => polygons.map(polygon => polygon.map((outline: readonly GeoJSON.Position[]) => unitsOf(outline, true)))
 /** Every call d3 makes to a canvas for a geometry, with its numbers. */
-const commands = (projection: import('d3-geo').GeoProjection, geometry: import('geojson').Geometry | null) => {
+const commands = (projection: import('d3-geo').GeoProjection, geometry: import('../../src/core/geojson').Geometry | null) => {
   const out: (string | number)[] = []
   const context = {beginPath() {}, moveTo: (x: number, y: number) => out.push('M', x, y), lineTo: (x: number, y: number) => out.push('L', x, y), closePath: () => out.push('Z'), arc: (x: number, y: number, r: number) => out.push('A', x, y, r)}
   if (geometry) geoPath(projection, context)(geometry)

@@ -149,15 +149,15 @@ describe('a bundle carries the formulas of the frames it registers', () => {
     // Two frames and no other (Bun keeps the names of unused imports from an external module, not what used them).
     expect(code.match(/{shape:[^,{}]+,raw:/g)?.length).toBe(2)
   })
-  test('the fourteen frames registered carry them all', async () => {
+  test('the full bundle registers every frame', async () => {
     const code = await bundle(`import {drawRegions} from ${file('src/overlays/index.ts')}\nimport * as frames from ${file('src/projections/frames.ts')}\n` +
       `import {registerProjectionFrame, equalEarthFrame, orthographicFrame, mercatorFrame, equirectangularFrame, naturalEarthFrame} from ${file('src/index.ts')}\n` +
-      `registerProjectionFrame(equalEarthFrame, orthographicFrame, mercatorFrame, equirectangularFrame, naturalEarthFrame, ...Object.values(frames))\nexport {drawRegions}\n`)
+      `registerProjectionFrame(equalEarthFrame, orthographicFrame, mercatorFrame, equirectangularFrame, naturalEarthFrame, ...Object.values(frames))\nexport {drawRegions}\nimport {registeredProjectionFrames} from ${file('src/core/frames.ts')}\nconsole.log(registeredProjectionFrames().length)\n`)
     for (const mark of Object.values(marks)) expect(code).toContain(mark)
-    // Fourteen frames written out, and since 0.15.5 the conic family (one place for three frames) and transverse Mercator;
-    // since 0.18.0 the 23 pseudocylindrical frames of #9 and interruptedFrame (one place for the four interrupted maps);
-    // since 0.49 the 17 frames of the separable pseudocylindrical maps and Gall's isographic.
-    expect(code.match(/{shape:[^,{}]+,raw:/g)?.length).toBe(57)
+    // Several projections share a factory. Count registrations in the actual minified bundle.
+    const result = Bun.spawnSync([process.execPath, '-'], {cwd:root, stdin:Buffer.from(code)})
+    expect(result.exitCode).toBe(0)
+    expect(Number(result.stdout.toString())).toBe(65)
     const alone = await bundle(`export {drawRegions} from ${file('src/overlays/index.ts')}\n`)
     expect(gzipSync(code).length - gzipSync(alone).length).toBeGreaterThan(500)
   })

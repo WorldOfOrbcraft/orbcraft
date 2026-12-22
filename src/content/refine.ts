@@ -1,4 +1,4 @@
-import type {LineString, MultiLineString, MultiPolygon, Polygon, Position} from 'geojson'
+import type {LineString, MultiLineString, MultiPolygon, Polygon, Position} from '../core/geojson'
 import type {RegionLayer, RegionRefinement} from './types'
 import {displace, EdgeTable, fnv1a, openLength, polygonsOf, SegmentGrid, vertexKey, VertexTable} from './kernel'
 

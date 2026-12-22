@@ -40,7 +40,6 @@ gasPresets.forEach((value, index) => preset.add(new Option(presetNames[index], v
 let settings: GasSettings = {preset: 'gasGiant'}
 let live = createGasPlanet(settings)
 let baked: Awaited<ReturnType<typeof bakeGasPlanet>> | undefined
-let baking = false
 let revision = 0
 
 function setPresentation() {
@@ -73,7 +72,14 @@ function replace(next: GasSettings) {
 }
 
 function change(params: GasParameters) {
-  replace({...snapshot(), params: {...settings.params, ...params}})
+  live.set(params)
+  settings = {...settings, params: {...settings.params, ...params}}
+  revision += 1
+  baked?.removeFromParent()
+  baked?.dispose()
+  baked = undefined
+  live.position.x = 0
+  status.textContent = 'Rendering live'
 }
 
 function snapshot(): GasSettings {
@@ -106,7 +112,6 @@ document.querySelector<HTMLButtonElement>('#load')!.onclick = () => {
 
 bakeButton.onclick = async () => {
   bakeButton.disabled = true
-  baking = true
   const requestedRevision = revision
   const snapshotSettings = snapshot()
   const radius = live.surfaceRadius
@@ -128,7 +133,6 @@ bakeButton.onclick = async () => {
   } catch (error) {
     status.textContent = error instanceof Error ? error.message : String(error)
   } finally {
-    baking = false
     bakeButton.disabled = false
   }
 }
@@ -137,9 +141,9 @@ let previous = performance.now()
 renderer.setAnimationLoop(now => {
   const delta = Math.min(0.05, Math.max(0, (now - previous) / 1000))
   previous = now
-  if (baking) return
   const width = viewport.clientWidth
   const height = viewport.clientHeight
+  if (!width || !height) return
   if (canvas.width !== width || canvas.height !== height) {
     renderer.setSize(width, height, false)
     camera.aspect = width / height

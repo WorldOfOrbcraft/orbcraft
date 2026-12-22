@@ -25,6 +25,8 @@
 
 ## 按宿主选择依赖
 
+运行 `rtk bun run deps:activity` 联网核查直接依赖（含可选 peer、开发工具、原生 crate 和太阳系清单的 Go 模块）。脚本按仓库现有清单格式读取名称，报告上游版本和发布日期。最新发布超过 365 天记为 `review`，查询失败记为 `unknown`，两者均返回非零退出码。此筛查不覆盖传递依赖，也无法保证未来维护。
+
 宿主按入口选择依赖。开发与独立宿主测试使用 npm 的 `latest` 标签。可选 peer 用 `*`，允许宿主自行升级。每次升级后仍需在目标宿主检查资源、交互和卸载。
 
 | 入口或用途 | 宿主依赖 |
@@ -41,7 +43,8 @@
 | integrations/procedural、integrations/procedural-native | 浏览器 Canvas 2D，无额外包 |
 | projections 完整目录与依赖扩展公式的单项投影 | `d3-geo-projection@latest`，单独使用 Mollweide 和正弦投影无需安装 |
 | orbcraft-compat | 仅命中历史补丁时需要 `diff@latest` |
-| procedural 高级编辑和烘焙 | `three@latest`、`procedural-planets@latest` |
+| procedural 浏览器编辑和烘焙 | `three@latest` |
+| Agent 气态行星烘焙 | 内置，MP4 和 WebM 另需 FFmpeg |
 
 Three.js 和类型包一起更新。没有引用三维入口的宿主可以不安装它们。
 

@@ -3,7 +3,7 @@
 // region, whose anchors (`regionLabelAnchors`) all lie off the canvas.
 import type {LabelOffset, LabelProjection, LabelProjector} from './candidates'
 import {offsetLabelCandidates} from './candidates'
-import type {Position} from 'geojson'
+import type {Position} from '../core/geojson'
 import type {RegionLabelSource} from './regions'
 import {flatRingsOfRuns, poleOfInaccessibility} from '../geometry/planar'
 import {windPolygonForD3} from '../geodesy/sphereWinding'

@@ -1,4 +1,4 @@
-import type {Position} from 'geojson'
+import type {Position} from '../core/geojson'
 import {displace} from './kernel'
 import {acos, atan2, cos, hypot2, sin, tan} from './portableMath'
 import type {RefineSurface} from './refine'

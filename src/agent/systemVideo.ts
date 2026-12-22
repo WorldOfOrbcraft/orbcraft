@@ -19,18 +19,18 @@ export async function encodeSystemVideo(scene: SystemScene, format: SystemVideoF
       })
     return {...result,requestedThreads:options.threads??'auto'}
   }
-  if (format !== 'soundtrack') return encode(scene,format,path,options,createRenderer)
+  if (format !== 'soundtrack') return encodeFrames(scene,format,path,options,createRenderer)
   // A private intermediate in the new export folder avoids blocking on a second FFmpeg input pipe.
   const wav = path + '.audio.wav'
   const {systemAudio}=await import('./systemAudio')
   await writeFile(wav,systemAudio(scene),{flag:'wx'})
   try {
-    return {...await encode(scene,'mp4',path,options,createRenderer,wav), audio:'AAC sonification'}
+    return {...await encodeFrames(scene,'mp4',path,options,createRenderer,wav), audio:'AAC sonification'}
   } finally { await unlink(wav) }
 }
 
-async function encode(scene: SystemScene, format: 'mp4'|'webm', path: string,
-  options: ExportOptions, createRenderer: () => ReturnType<typeof import('./systemRender').createSystemRenderer>, wav?:string) {
+export async function encodeFrames(scene: Pick<SystemScene,'width'|'height'|'fps'|'duration'>, format: 'mp4'|'webm', path: string,
+  options: ExportOptions, createRenderer: () => {render(time:number):Uint8Array}, wav?:string) {
   const {width, height, fps} = scene
   const frames = Math.round(scene.duration * fps)
   if (format === 'mp4' && (width % 2 || height % 2)) {
@@ -60,11 +60,9 @@ async function encode(scene: SystemScene, format: 'mp4'|'webm', path: string,
 
   try {
     if (child.pid === undefined) await closed
-    const {buffer, byteOffset, byteLength} = renderer.pixels
-    const bytes = Buffer.from(buffer, byteOffset, byteLength)
     for (let frame = 0; frame < frames; frame++) {
       if (failure) throw failure
-      renderer.render(frame / fps)
+      const bytes = renderer.render(frame / fps)
       // The write callback returns ownership of this buffer for the next frame.
       await new Promise<void>((resolve, reject) => child.stdin.write(bytes, error => error ? reject(error) : resolve()))
     }

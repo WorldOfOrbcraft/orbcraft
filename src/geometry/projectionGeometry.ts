@@ -1,6 +1,6 @@
 // Extracted from evo/src/utils/projectionGeometry.ts; provenance in docs/extraction.json.
 import { windPolygonForD3 } from '../geodesy/sphereWinding'
-import type { FeatureCollection, Geometry, Position } from 'geojson'
+import type { FeatureCollection, Geometry, Position } from '../core/geojson'
 
 const cache = new WeakMap<FeatureCollection, FeatureCollection>()
 

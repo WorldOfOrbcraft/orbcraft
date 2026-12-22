@@ -3,7 +3,7 @@
 // half of it is nearly always a ring that d3 read the wrong way round, or one that winds round a pole or crosses ±180°
 // and was never split; this finds them at build time, from the geometry alone.
 import {geoArea} from 'd3-geo'
-import type {Polygon, MultiPolygon, Position} from 'geojson'
+import type {Polygon, MultiPolygon, Position} from '../core/geojson'
 import type {Region, RegionLayer} from '../content/types'
 import {woundForSphere, type PolarRings} from './regions'
 

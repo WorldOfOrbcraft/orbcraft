@@ -1,5 +1,5 @@
 import {geoStream, type GeoProjection, type GeoStream} from 'd3-geo'
-import type {Geometry} from 'geojson'
+import type {Geometry} from '../core/geojson'
 import type {Pixel} from '../core/types'
 import {hitPath, type PathHit} from './pickPath'
 import type {Region} from '../content/types'

@@ -1,10 +1,11 @@
 # Agent 与生产后端清单
 
-从 `27af8d51` 盘点后加入内置动画与缓存。运行 `node scripts/agent.mjs spec media` 查询当前包。四类场景共 40 个输出选项，其中 34 个可在 PATH 为空的 Node 环境生成。包含跨场景同名格式。批量配方另有 13 个选项。
+从 `27af8d51` 盘点后加入内置动画与缓存。运行 `node scripts/agent.mjs spec media` 查询当前包。五类场景共 48 个输出选项，其中 40 个可在 PATH 为空的 Node 环境生成。包含跨场景同名格式。批量配方另有 13 个选项。
 
 | 场景 | 无外部程序 | 需要外部程序 |
 | --- | --- | --- |
 | planet | 18 项，含无损动画、网格、引擎包和纹理 | MP4、WebM |
+| gas | PNG、纹理、GLB、JSON、GIF、APNG | MP4、WebM |
 | system | 10 项，含交互网页、立体声、采样轨迹和动画模型 | MP4、WebM、带声音 MP4 |
 | map | SVG、GeoJSON、PDF | PNG 需要 pdftoppm |
 | hex | SVG、JSON、CSV | 无 |

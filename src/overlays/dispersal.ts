@@ -1,5 +1,5 @@
 import {geoPath, type GeoProjection} from 'd3-geo'
-import type {Geometry} from 'geojson'
+import type {Geometry} from '../core/geojson'
 import {visiblePointProjector} from '../core/projection'
 import type {LonLat} from '../core/types'
 import type {DispersalFrame} from '../content/dispersal'

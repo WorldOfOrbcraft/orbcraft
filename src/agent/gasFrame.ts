@@ -1,0 +1,160 @@
+import type {GasSurfaceParameters} from '../procedural/gasSurface'
+
+import {RAD as radians} from '../core/angles'
+const srgbToLinear = (value: number) => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+const decode = Float32Array.from({length: 256}, (_, byte) => srgbToLinear(byte / 255))
+const encode = Uint8Array.from({length: 4096}, (_, index) => {
+  const value = index / 4095
+  return Math.round(255 * (value <= 0.0031308 ? 12.92 * value : 1.055 * value ** (1 / 2.4) - 0.055))
+})
+
+const unit = (value: number) => Math.max(0, Math.min(value, 1))
+const toByte = (value: number) => encode[Math.round(unit(value) * 4095)]!
+
+/** Orthographic body-fixed preview with north up and transparent space. */
+export function gasFrame(
+  params: GasSurfaceParameters, texture: Uint8Array, textureWidth: number,
+  width: number, height: number, longitude: number, latitude: number, out?: Uint8Array,
+): Uint8Array {
+  const textureHeight = texture.length / (4 * textureWidth)
+  const length = width * height * 4
+  if (![width, height, textureWidth, textureHeight, length].every(size => Number.isSafeInteger(size) && size > 0)) {
+    throw new RangeError('Gas frame and RGBA texture dimensions must be positive integers')
+  }
+  if (!Number.isFinite(longitude) || !Number.isFinite(latitude) || Math.abs(latitude) > 90) {
+    throw new RangeError('Gas frame needs finite longitude and latitude in [-90, 90]')
+  }
+
+  const lon = (longitude % 360) / 360
+  const sinLat = Math.sin(latitude * radians)
+  const cosLat = Math.cos(latitude * radians)
+  const ringInner = Math.max(1, params.gasRingInner)
+  const ringOuter = params.gasRingOuter
+  const ringOpacity = params.gasRingsEnabled && ringOuter > ringInner && Math.abs(sinLat) > 1e-8
+    ? Math.max(0, params.gasRingOpacity) : 0
+  const atmosphere = Math.max(0, params.gasAtmoStrength)
+  const haze = unit(params.gasAtmoHaze)
+  const atmosphereDepth = atmosphere > 0 ? 0.025 + 0.07 * haze : 0
+  const haloRadius = 1 + atmosphereDepth
+  const limb = unit(params.gasLimb)
+  const [airR, airG, airB] = params.gasAtmoColor.map(srgbToLinear) as [number, number, number]
+  const [ringR, ringG, ringB] = params.gasRingColor.map(srgbToLinear) as [number, number, number]
+  const halfWidth = width / 2
+  const halfHeight = height / 2
+  // The ring plane is the body's equator. Obliquity relative to an orbit does
+  // not alter its projection from a body-fixed latitude.
+  const ringHeight = ringOpacity > 0 ? ringOuter * Math.abs(sinLat) : 0
+  const horizontalExtent = ringOpacity > 0 ? Math.max(haloRadius, ringOuter) : haloRadius
+  const verticalExtent = Math.max(haloRadius, ringHeight)
+  const step = 1 / (0.93 * Math.min(halfWidth / horizontalExtent, halfHeight / verticalExtent))
+  const haloLimit = haloRadius + step / 2
+  const surfaceLimit = 1 + step / 2
+  const surfaceLimit2 = surfaceLimit * surfaceLimit
+  const haloLimit2 = haloLimit * haloLimit
+  if (out && (out.byteLength !== length || out.buffer === texture.buffer)) {
+    throw new RangeError('Gas output must be an independent RGBA buffer of the requested size')
+  }
+  const pixels = out ? out.fill(0) : new Uint8Array(length)
+  const startY = Math.max(0, Math.ceil(halfHeight - verticalExtent / step - 1))
+  const endY = Math.min(height, Math.ceil(halfHeight + verticalExtent / step))
+
+  for (let row = startY; row < endY; row++) {
+    const y = (halfHeight - row - 0.5) * step
+    const y2 = y * y
+    const ringRow = ringOpacity > 0 && Math.abs(y) <= ringHeight + step / 2
+    const ringY = ringRow ? y / sinLat : 0
+    // The equator satisfies y * cosLat + z * sinLat = 0 in view space.
+    const ringZ = -ringY * cosLat
+    const haloWidth = Math.sqrt(Math.max(0, haloLimit2 - y2))
+    const extent = ringRow ? Math.max(haloWidth, ringOuter + step / 2) : haloWidth
+    const startX = Math.max(0, Math.ceil(halfWidth - extent / step - 0.5))
+    const endX = Math.min(width, Math.floor(halfWidth + extent / step - 0.5) + 1)
+
+    for (let col = startX; col < endX; col++) {
+      const x = (col + 0.5 - halfWidth) * step
+      const distance2 = x * x + y2
+      const z = Math.sqrt(Math.max(0, 1 - distance2))
+      const frontRing = ringZ >= z
+      let rings = 0
+      let ringLight = 0
+      if (ringRow) {
+        const radius = Math.sqrt(x * x + ringY * ringY)
+        // Convert one screen pixel to radial ring-plane distance at the edge.
+        const feather = step * Math.sqrt(x * x + (ringY / sinLat) ** 2) / Math.max(radius, ringInner)
+        const edge = Math.min(radius - ringInner, ringOuter - radius)
+        const pixelSpan = Math.max(step, feather)
+        const ringWidth = ringOuter - ringInner
+        const coverage = unit(0.5 + edge / pixelSpan) * unit(2 * ringWidth / pixelSpan)
+        if (coverage > 0) {
+          const band = (radius - ringInner) / ringWidth
+          const density = 0.66 + 0.17 * Math.cos(31 * band) + 0.10 * Math.cos(83 * band)
+          rings = coverage * unit(ringOpacity * density)
+          ringLight = unit(0.69 - 0.16 * x / ringOuter + 0.10 * ringZ / ringOuter)
+        }
+      }
+
+      let alpha = 0
+      let r = 0, g = 0, b = 0
+      if (distance2 < surfaceLimit2) {
+        const distance = Math.sqrt(distance2)
+        const scale = 1 / Math.max(1, distance)
+        const north = y * scale * cosLat + z * sinLat
+        const forward = z * cosLat - y * scale * sinLat
+        const turn = lon + Math.atan2(x * scale, forward) / (2 * Math.PI) + 0.5
+        const u = (turn - Math.floor(turn)) * textureWidth - 0.5
+        const v = Math.max(0, Math.min(textureHeight - 1, (0.5 - Math.asin(Math.max(-1, Math.min(north, 1))) / Math.PI) * textureHeight - 0.5))
+        const left = Math.floor(u)
+        const top = Math.floor(v)
+        const fx = u - left, fy = v - top
+        const x0 = left < 0 ? textureWidth - 1 : left
+        const x1 = x0 + 1 === textureWidth ? 0 : x0 + 1
+        const topRow = top * textureWidth
+        const bottomRow = Math.min(top + 1, textureHeight - 1) * textureWidth
+        const tl = 4 * (topRow + x0), tr = 4 * (topRow + x1)
+        const bl = 4 * (bottomRow + x0), br = 4 * (bottomRow + x1)
+        const coverage = unit(0.5 + (1 - distance) / step) / 255
+        const wtl = (1 - fx) * (1 - fy) * texture[tl + 3]! * coverage
+        const wtr = fx * (1 - fy) * texture[tr + 3]! * coverage
+        const wbl = (1 - fx) * fy * texture[bl + 3]! * coverage
+        const wbr = fx * fy * texture[br + 3]! * coverage
+        alpha = wtl + wtr + wbl + wbr
+        const light = (0.16 + 0.84 * unit(-0.52 * x + 0.36 * y + 0.77 * z)) * (1 - 0.8 * limb * (1 - z))
+        r = (decode[texture[tl]!]! * wtl + decode[texture[tr]!]! * wtr + decode[texture[bl]!]! * wbl + decode[texture[br]!]! * wbr) * light
+        g = (decode[texture[tl + 1]!]! * wtl + decode[texture[tr + 1]!]! * wtr + decode[texture[bl + 1]!]! * wbl + decode[texture[br + 1]!]! * wbr) * light
+        b = (decode[texture[tl + 2]!]! * wtl + decode[texture[tr + 2]!]! * wtr + decode[texture[bl + 2]!]! * wbl + decode[texture[br + 2]!]! * wbr) * light
+      }
+
+      const farRing = frontRing ? 0 : rings * (1 - alpha)
+      if (farRing > 0) {
+        r += ringR * ringLight * farRing
+        g += ringG * ringLight * farRing
+        b += ringB * ringLight * farRing
+        alpha += farRing
+      }
+      if (atmosphere > 0 && distance2 < haloLimit2) {
+        const rim = distance2 <= 1 ? (1 - z) ** 3
+          : unit((haloRadius - Math.sqrt(distance2) + step / 2) / (atmosphereDepth + step / 2)) ** 2
+        const air = unit(atmosphere * (0.25 + 0.35 * haze) * rim * unit(0.65 - 0.27 * x + 0.18 * y))
+        r = r * (1 - air) + airR * air
+        g = g * (1 - air) + airG * air
+        b = b * (1 - air) + airB * air
+        alpha = alpha * (1 - air) + air
+      }
+      if (frontRing && rings > 0) {
+        r = r * (1 - rings) + ringR * ringLight * rings
+        g = g * (1 - rings) + ringG * ringLight * rings
+        b = b * (1 - rings) + ringB * ringLight * rings
+        alpha = alpha * (1 - rings) + rings
+      }
+
+      const opacity = Math.round(255 * alpha)
+      if (opacity === 0) continue
+      const offset = 4 * (row * width + col)
+      pixels[offset] = toByte(r / alpha)
+      pixels[offset + 1] = toByte(g / alpha)
+      pixels[offset + 2] = toByte(b / alpha)
+      pixels[offset + 3] = opacity
+    }
+  }
+  return pixels
+}

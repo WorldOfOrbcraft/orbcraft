@@ -2,7 +2,7 @@
 // `EditSession` over the pack (`createPackSession`). Each builder reads the pack for what the edit replaces and changes
 // nothing; applying the edit makes the new pack. Paths follow `PACK_KEYS`: entities by ref, everything else by id,
 // places by index.
-import type {LineString, MultiPolygon, Polygon, Position} from 'geojson'
+import type {LineString, MultiPolygon, Polygon, Position} from '../core/geojson'
 import type {LonLat} from '../core/types'
 import {PACK_KEYS, applyDocOps, getAt, insertOp, removeOp, setOp, type DocOp, type DocPath} from '../content/docPath'
 import {stampProvenance} from '../content/fieldProvenance'

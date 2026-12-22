@@ -1,5 +1,5 @@
 import {geoPath, type GeoProjection} from 'd3-geo'
-import type {MultiPolygon, Polygon, Position} from 'geojson'
+import type {MultiPolygon, Polygon, Position} from '../core/geojson'
 import type {Region, RegionLayer} from '../content/types'
 import {detailLevelFor, rankTopologyWith, type DetailLevels} from '../content/detailRank'
 import {arcSignificance} from '../content/significance'

@@ -1,7 +1,7 @@
 import {platformDigest} from './platformDigest'
 import {createHash} from 'node:crypto'
 import {describe, expect, test} from 'bun:test'
-import type {Position} from 'geojson'
+import type {Position} from '../../src/core/geojson'
 import {seedPartition, type SeedPartitionOptions} from '../../src/content/seeds.ts'
 import {outlineWorldPack, worldPacks} from '../../src/worlds/index.ts'
 import {decodeRegionLayers, encodeRegionLayers, sameRegionLayers, type RegionLayer} from '../../src/content/index.ts'

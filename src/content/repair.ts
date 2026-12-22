@@ -1,4 +1,4 @@
-import type {MultiPolygon, Polygon, Position} from 'geojson'
+import type {MultiPolygon, Polygon, Position} from '../core/geojson'
 import type {Region, RegionLayer} from './types'
 import {decodeRegionTopology, EncodingCheckError, type EncodingCheck, type EncodingProblem} from './encode'
 import {rankRegionTopology, topologyAtLevel, type DetailLevels} from './simplify'

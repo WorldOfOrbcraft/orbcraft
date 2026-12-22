@@ -1,11 +1,12 @@
 import {expect, test} from 'bun:test'
 import type {Topology, TopoGeometry, MeshFilter} from '../../src/data/topojson'
-import * as client from 'topojson-client'
+import {createHash} from 'node:crypto'
+import topoGolden from '../fixtures/topojson-golden.json'
 import {topoFeature, topoMesh, TopoJsonError} from '../../dist/data-topojson.js'
 import {lcg as random} from '../fixtures/random'
 
 // Topologies are built here from a grid of cells that share their edges, and read both by the functions under test
-// and by topojson-client, the reference reader of the TopoJSON specification.
+// with SHA-256 snapshots generated independently by topojson-client 3.1.0 (JSON with sorted object keys).
 
 
 /**
@@ -56,6 +57,10 @@ function segments(mesh: GeoJSON.MultiLineString) {
   return out.sort()
 }
 
+const canonical = (value: unknown): unknown => Array.isArray(value) ? value.map(canonical) : value && typeof value === 'object'
+  ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([key, item]) => [key, canonical(item)])) : value
+const referenceHash = (value: unknown) => createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex')
+
 test('topoFeature reads 200 grid topologies exactly as topojson-client does, quantized and not', () => {
   const rand = random(11)
   let compared = 0
@@ -63,7 +68,7 @@ test('topoFeature reads 200 grid topologies exactly as topojson-client does, qua
     const topology = gridTopology(rand, 1 + Math.floor(rand() * 6), 1 + Math.floor(rand() * 5), t % 2 === 0)
     const before = JSON.stringify(topology)
     for (const name of Object.keys(topology.objects)) {
-      expect(topoFeature(topology, name)).toEqual(client.feature(topology, topology.objects[name]))
+      expect(referenceHash(topoFeature(topology, name))).toBe(topoGolden[compared])
       compared++
     }
     expect(JSON.stringify(topology)).toBe(before)
@@ -73,17 +78,18 @@ test('topoFeature reads 200 grid topologies exactly as topojson-client does, qua
 
 test('topoMesh has the segments of the topojson-client mesh for every filter, and stitches shared arcs once', () => {
   const rand = random(12)
+  let compared = 800
   const filters: (MeshFilter | undefined)[] = [undefined, (a, b) => a !== b, (a, b) => a === b]
   for (let t = 0; t < 200; t++) {
     const columns = 1 + Math.floor(rand() * 6), rows = 1 + Math.floor(rand() * 5)
     const topology = gridTopology(rand, columns, rows, t % 2 === 1)
     for (const filter of filters) {
-      const mine = topoMesh(topology, 'cells', filter), theirs = client.mesh(topology, topology.objects.cells, filter)
-      expect(segments(mine)).toEqual(segments(theirs))
+      const mine = topoMesh(topology, 'cells', filter)
+      expect(referenceHash(segments(mine))).toBe(topoGolden[compared++])
       // Every kept arc once: the segments have no repeats.
       expect(new Set(segments(mine)).size).toBe(segments(mine).length)
     }
-    expect(segments(topoMesh(topology))).toEqual(segments(client.mesh(topology)))
+    expect(referenceHash(segments(topoMesh(topology)))).toBe(topoGolden[compared++])
     // With one cell for each geometry, the outer edge of the grid is one closed line: 2 (columns + rows) arcs of two
     // segments each.
     const outline = topoMesh(gridTopology(rand, columns, rows, t % 2 === 1, false), 'cells', (a, b) => a === b)
@@ -91,6 +97,7 @@ test('topoMesh has the segments of the topojson-client mesh for every filter, an
     expect(outline.coordinates[0].length).toBe(4 * (columns + rows) + 1)
     expect(outline.coordinates[0][0]).toEqual(outline.coordinates[0].at(-1)!)
   }
+  expect(compared).toBe(topoGolden.length)
 })
 
 test('topoFeature decodes a quantized topology as the TopoJSON specification defines it', () => {

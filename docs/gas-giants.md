@@ -6,6 +6,12 @@
 
 **验收方法**　重新加载同一参数集，对照云带、颜色和方向。不同 GPU 的细微像素差异单独记录。
 
+## Agent 优先的工作流
+
+运行 `rtk proxy node artifacts/agent/scripts/agent.mjs eval docs/examples/agent-gas.json --dir ./outputs`，一次生成预览图、等距圆柱纹理、带环的 GLB 和可回放 JSON。无头模式无需 Three.js。默认离线纹理为 2048×1024，实时模式为 512×256，两者共用同一套示意云带算法。GLB 使用单位球，云层外观不代表实测天气。
+
+在同一会话里用 `patch.params` 修改单项参数。切换预设会重置其他参数。只改变相机时可复用纹理，修改 `time` 会重新计算云层。动画围绕固定时刻旋转，PNG 和 APNG 保留透明度，GIF 和视频使用黑底。MP4 与 WebM 依赖 FFmpeg。
+
 ## 相关入口
 
 [`./procedural`](guides/world.md#procedural) · [`./integrations/procedural`](guides/scene.md#integrations-procedural)
@@ -16,14 +22,14 @@
 以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 Open `/gas.html` in the Orbcraft demo. Drag to orbit and scroll to zoom. The
-controls select one of the five procedural-planets presets, set the seed, change
+controls select one of the five built-in presets, set the seed, change
 bands and storm density, toggle storms and rings, and switch quality. Pause
-animation to inspect a fixed shader time. Save copies the current settings into
+animation to inspect a fixed surface time. Save copies the current settings into
 the JSON field. Paste a saved payload there and select Load to restore it. Bake
 adds a static snapshot beside the live body.
 
-The shader uses procedural bands, flow and vortices. These are illustrative
-visuals. The live time is a shader clock in seconds. The baked group uses
+The CPU texture generator uses procedural bands, flow and vortices. These are illustrative
+visuals. The live time is a surface clock in seconds. The baked group uses
 static textures and standard Three.js materials with the scene's lighting.
 
 ## Solar or another Three.js host
@@ -75,10 +81,10 @@ The five identifiers are `gasGiant`, `ringed`, `iceGiant`, `toxic` and
 overrides. Settings JSON carries version, preset, parameter overrides and shader
 time. The host selects render quality separately.
 
-| Quality | Live render resolution | Bake sphere segments | Bake texture width |
+| Quality | Live texture width | Bake sphere segments | Bake texture width |
 | --- | ---: | ---: | ---: |
-| performance | 0.5 | 32 | 256 |
-| balanced | 0.75 | 64 | 512 |
-| quality | 1 | 128 | 1024 |
+| performance | 128 | 32 | 256 |
+| balanced | 256 | 64 | 512 |
+| quality | 384 | 128 | 1024 |
 
 </details>

@@ -1,5 +1,5 @@
 import type {GeoProjection} from 'd3-geo'
-import type {Geometry, Position} from 'geojson'
+import type {Geometry, Position} from '../core/geojson'
 import {TIGHT, capChordFree, capOfCaps, capOfPolygons, capOfUnits, capState, chordFree, clearOfCircle, lineChordFree, seamHeld, sphereView, stretchUnseen, thinFramed, thinPolygons, unitsOf, type Cap, type SphereView} from './caps'
 import {viewRuns} from './viewRuns'
 import {warnUnculled} from './culling'

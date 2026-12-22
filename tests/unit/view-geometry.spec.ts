@@ -977,9 +977,10 @@ describe('planeGeometry', () => {
     const {planeGeometry} = await import('../../src/overlays/planeGeometry.ts')
     const {readFileSync} = await import('node:fs')
     const source = (name: string) => readFileSync(new URL(`../../src/overlays/${name}.ts`, import.meta.url), 'utf8')
-    // The module and the one it rests on name no other module of the library.
-    expect([...source('planeGeometry').matchAll(/from '(\.[^']+)'/g)].map(found => found[1])).toEqual(['./plane'])
-    expect([...source('plane').matchAll(/from '(\.[^']+)'/g)].map(found => found[1])).toEqual([])
+    // Only local GeoJSON types are erased. Keep all runtime dependencies visible.
+    const runtime = (name: string) => source(name).replace(/^import type .* from '\.\.\/core\/geojson'$/gm, '')
+    expect([...runtime('planeGeometry').matchAll(/from '(\.[^']+)'/g)].map(found => found[1])).toEqual(['./plane'])
+    expect([...runtime('plane').matchAll(/from '(\.[^']+)'/g)].map(found => found[1])).toEqual([])
     const random = mulberry32(77)
     const wander = (count: number, step: number) => {
       const out = [[random() * 4000 - 1000, random() * 3000 - 1000]]

@@ -41,7 +41,7 @@ rtk proxy node artifacts/agent/scripts/agent.mjs run atlas.json --dir ./runs --f
 
 | 用法 | 命令 | 约定 |
 | --- | --- | --- |
-| 找入口 | `orbcraft-agent spec` | 说明、最小请求、可查询专题。追加 `presets`、`planet`、`system`、`map`、`hex`、`run` 或 `modules` 查看一页说明 |
+| 找入口 | `orbcraft-agent spec` | 说明、最小请求、可查询专题。追加 `presets`、`planet`、`gas`、`system`、`map`、`hex`、`run` 或 `modules` 查看一页说明 |
 | 一次求值 | `orbcraft-agent eval input.json --dir ./outputs` | 一个请求，`op` 可省略。省略文件或用 `-` 从标准输入读取 |
 | 连续编辑 | `orbcraft-agent batch edits.jsonl --dir ./outputs` | 保留场景，每行一条请求且必须有 `op`。空行忽略，出错后继续，出现过失败时进程最终退出码为 1 |
 | 批量配方 | `orbcraft-agent run recipe.json --dir ./runs` | 一份 `orbcraft-run/1` 配方，可加 `--name`、`--reuse <旧运行>` 和可重复的 `--font 名称=路径`，见[批量配方运行](#批量配方运行) |
@@ -101,13 +101,14 @@ rtk proxy node artifacts/agent/scripts/agent.mjs run atlas.json --dir ./runs --f
 
 [入口与后端盘点](agent-backends.md)覆盖 CLI、MCP、库、批量生产、浏览器和原生路径。Agent 场景默认使用 `offline`，在 `scene` 或 `patch` 中传 `"profile":"realtime"` 才选实时档。显式设置的分辨率和分段数优先。多天体离线默认 1920×1080、192 段，实时默认 960×540、48 段。两档都保留原始轨迹采样。六角格始终使用同一套精确寻路。
 
-`planet` 与 `system` 都支持 `out:["apng"]` 逐像素无损动画，透明行星请使用 APNG。GIF 使用调色板，适合预览。同一会话重复请求同一场景的预览或试听会复用已编码的内容。缓存最多八条、共 4 Mi 个 Base64 字符，切换场景后清空。导出仍使用配方尺寸。
+`planet`、`gas` 与 `system` 都支持 `out:["apng"]` 逐像素无损动画，透明行星请使用 APNG。GIF 使用调色板，适合预览。同一会话重复请求同一场景的预览或试听会复用已编码的内容。缓存最多八条、共 4 Mi 个 Base64 字符，切换场景后清空。导出仍使用配方尺寸。
 
-先用 `spec media` 或 MCP 的 `orbcraft_inspect({"topic":"media"})` 获取四类场景的格式名、文件名、MIME 类型和外部程序依赖。清单描述可选能力，不代表宿主已安装这些程序。`eval` 和 `export` 写盘成功后，响应的 `assets` 逐项给出格式、相对文件名、MIME、字节数与 SHA-256。需要逐帧序列、分块海报或批量 glTF 时另查 `spec run`。
+先用 `spec media` 或 MCP 的 `orbcraft_inspect({"topic":"media"})` 获取五类场景的格式名、文件名、MIME 类型和外部程序依赖。清单描述可选能力，不代表宿主已安装这些程序。`eval` 和 `export` 写盘成功后，响应的 `assets` 逐项给出格式、相对文件名、MIME、字节数与 SHA-256。需要逐帧序列、分块海报或批量 glTF 时另查 `spec run`。
 
 | `kind` | 内容 | 预览 | `out` |
 | --- | --- | --- | --- |
 | `planet`，默认 | 内置地形、调色板、抬升、降低、压平、转台和关键帧镜头 | `single`、`quad`、`storyboard`，PNG | 见[格式表](#格式与选项) |
+| `gas` | [气态行星配方](examples/agent-gas.json)，经纬度探针读取未打光的纹理 | `single`，PNG | `png`、`texture`、`glb`、`json`、`gif`、`apng`、`mp4`、`webm` |
 | `system` | 多天体匀速运动或轨迹回放，探查以米为单位的平面点 | `single`、`storyboard`、音频 | 见下表 |
 | `map` | 内置五种投影的带标记折线图，输入经纬度，探查返回像素和可见性 | `single`，SVG | `svg`、`geojson`、`pdf`、`png` |
 | `hex` | 四种偏移布局，带阻挡和进入代价的可达格及最短路径 | `single`，SVG | `svg`、`json`、`csv` |
