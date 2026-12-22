@@ -144,7 +144,14 @@ test('gas turntable over the lookup budget still renders changing longitudes', (
   const width = 1536, height = 1536, latitude = 30
   const render = createGasFrameRenderer(params, texture, 2, width, height, latitude)
   const out = new Uint8Array(width * height * 4)
-  const first = texel(render(0, out), width, 690, 768)
+  const copy = spyOn(Float64Array.prototype, 'slice')
+  try {
+    render(0, out)
+    expect(copy).not.toHaveBeenCalled()
+  } finally {
+    copy.mockRestore()
+  }
+  const first = texel(out, width, 690, 768)
   const projected = new Error('frame projected')
   const project = spyOn(Math, 'atan2').mockImplementation(() => { throw projected })
   try {

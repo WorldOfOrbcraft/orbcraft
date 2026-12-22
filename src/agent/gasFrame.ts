@@ -96,6 +96,13 @@ function renderGasFrame(
   if (rows && cache) {
     cache.key = undefined
     cache.rows = undefined
+    // Every point this far inside the projected disc has a nearest pixel centre
+    // inside the surface. Its area bounds the number of cached samples below.
+    const innerRadius = Math.max(0, surfaceLimit / step - Math.SQRT1_2)
+    if (Math.PI * innerRadius ** 2 * geometryStride * Float64Array.BYTES_PER_ELEMENT > maxGeometryBytes) {
+      cache.key = key
+      rows = undefined
+    }
   }
   let retainedBytes = 0
   const scratch = cached ? emptyGeometry : new Float64Array(width * geometryStride)
