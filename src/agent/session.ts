@@ -1,5 +1,5 @@
 import {AgentFault, fields, record, type AgentData, type AgentOperation, type PreparedScene} from './contracts'
-import {agentSpec} from './spec'
+import {agentSpec, scienceModels} from './spec'
 import {presetScene} from './presets'
 
 export interface AgentOptions {
@@ -98,6 +98,7 @@ export function createOrbcraftAgent({directory = 'orbcraft-out', fonts}: AgentOp
   let active: PreparedScene | undefined, undo: Snapshot | undefined
   // Run state: the last complete run is reused by default, and built mesh and map layers stay in memory.
   let lastRun: string | undefined, runCache: import('../production/run').RunCache | undefined
+  let science: import('./science').ScienceSession | undefined
   let rev = 0, previewRev = 0, exportRev = 0
   let tail: Promise<void> = Promise.resolve()
   const checkpoints = new Map<string, Snapshot>()
@@ -165,24 +166,11 @@ export function createOrbcraftAgent({directory = 'orbcraft-out', fonts}: AgentOp
         if (!state.audio) return invalid('Audio preview requires a system')
         return {...describe(state),audio:await cachedMedia('audio',()=>state.audio!()),data:'sonification'}
       }
-      if (args.relativity!==undefined || args.binary!==undefined || args.star!==undefined) {
-        const {inspectRelativity}=await import('./relativity')
-        return inspectRelativity(args)
-      }
-      if(args.orbit!==undefined){
-        fields(args,['orbit','base'],op)
-        record(args.orbit,'orbit')
-        fields(args.orbit,['phase','eccentricity','profile'],'orbit')
-        const {phase,eccentricity:e,profile='offline'}=args.orbit
-        if(typeof phase!=='number'||typeof e!=='number'||!(e>=0&&e<1)||(profile!=='offline'&&profile!=='realtime'))
-          return invalid('Expected phase in radians, eccentricity in [0,1) and offline or realtime')
-        const solver=await import('../simulation/kepler')
-        const orbit=profile==='offline'?solver.solveEccentricAnomalyPrecise(phase,e):{E:solver.eccentricAnomaly(phase,e)}
-        return {orbit:{profile,...orbit}}
-      }
-      if(args.climate!==undefined){
-        fields(args,['climate','base'],op)
-        return (await import('./climate')).inspectClimate(args.climate)
+      const model = scienceModels.find(key => args[key] !== undefined)
+      if (model) {
+        fields(args, model === 'gravity' ? [model, 'base', 'compact'] : [model, 'base'], op)
+        science ??= new (await import('./science')).ScienceSession()
+        return science.inspect(model, args[model], args.compact)
       }
       fields(args, ['topic', 'at', 'base', 'preview', 'frame'], op)
       const mode = previewMode(args.preview), frame = args.frame
@@ -270,7 +258,13 @@ export function createOrbcraftAgent({directory = 'orbcraft-out', fonts}: AgentOp
       }
     }
     if (op !== 'eval') invalid('Unknown operation ' + op)
-    fields(args, ['kind', 'scene', 'preset', 'patch', 'base', 'preview', 'name', 'out', 'options'], op)
+    fields(args, ['kind', 'scene', 'preset', 'from', 'patch', 'base', 'preview', 'name', 'out', 'options'], op)
+    if (args.from !== undefined) {
+      fields(args, ['from','base','preview','name','out','options'], op)
+      if (typeof args.from !== 'string' || !science) invalid('Expected a current gravity.ref')
+      args.scene = science.scene(args.from)
+      args.kind = 'system'
+    }
     if ((args.scene === undefined && args.preset === undefined) === (args.patch === undefined))
       invalid('Supply a scene or preset to start, or a patch to edit')
     if (args.options !== undefined && args.out === undefined) invalid('Export options require out')

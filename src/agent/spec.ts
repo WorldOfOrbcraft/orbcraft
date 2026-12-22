@@ -27,41 +27,62 @@ const runGuide = {
   hashes: 'run.json lists recipeHash, each output input hash and SHA-256, and outputHash over all files: equal recipes give equal outputHash',
 }
 const schema = (properties: AgentData, required: string[] = []) => ({type: 'object', properties, required, additionalProperties: false})
-const topics = ['spec', 'media', 'planet', 'map', 'hex', 'system', 'gas', 'modules', 'presets', 'run', 'scene', 'timeline', 'model']
+const distance = {type:'number', minimum:1e-6, maximum:1e18}
+const component = {type:'number', minimum:-1e18, maximum:1e18}
+const scienceInputs = {
+  binary:schema({m1Kg:{type:'number',exclusiveMinimum:0},m2Kg:{type:'number',exclusiveMinimum:0},
+    semiMajorAxisM:{type:'number',exclusiveMinimum:0},eccentricity:{type:'number',minimum:0,exclusiveMaximum:1}},
+    ['m1Kg','m2Kg','semiMajorAxisM','eccentricity']),
+  star:schema({K:{type:'number',exclusiveMinimum:0},gamma:{type:'number',exclusiveMinimum:1},
+    centralPressurePa:{type:'number',exclusiveMinimum:0}},['K','gamma','centralPressurePa']),
+  relativity:schema({
+    massKg:{type:'number',exclusiveMinimum:0},spin:{type:'number',minimum:0,maximum:1},
+    shadow:schema({alpha:{type:'number'},inclinationRad:{type:'number',minimum:0,maximum:Math.PI}},['alpha','inclinationRad']),
+    radiusM:{type:'number',exclusiveMinimum:0,description:'Static observer radius in metres, spin=0 only'},
+    impact:{type:'number',minimum:0,description:'Impact magnitude in GM/c², spin=0 only'},
+    profile:{enum:['offline','realtime']},
+    trajectory:schema({kind:{enum:['particle','photon']},radius:{type:'number',exclusiveMinimum:2},
+      radialRate:{type:'number'},angularMomentum:{type:'number'},interval:{type:'number',minimum:0},
+      outerRadius:{type:'number',exclusiveMinimum:2}},['kind','radius','radialRate','angularMomentum','interval'])
+  },['massKg']),
+  orbit:{type:'object',additionalProperties:false,required:['phase','eccentricity'],properties:{
+    phase:{type:'number',description:'Mean anomaly, radians'},eccentricity:{type:'number',minimum:0,exclusiveMaximum:1},profile:{enum:['offline','realtime']}}},
+  climate:{type:'object',additionalProperties:false,description:'Standalone illustrative climate experiment. Defaults to offline.',properties:{
+    scenario:{enum:['earth','titan','airless','cryogenian','huronian','lava','gas','ice','star']},
+    profile:{enum:['offline','realtime']},durationS:{type:'number',exclusiveMinimum:0,maximum:86400},segments:{type:'integer',minimum:1,maximum:24,description:'Consecutive intervals. Total duration at most 86400 s.'},image:{type:'boolean'}}},
+  gravity:schema({
+    bodies:{type:'array', minItems:1, maxItems:64, items:schema({
+      name:{type:'string', minLength:1, maxLength:96}, color:{type:'string',pattern:'^#[0-9a-fA-F]{6}$'},
+      massKg:{type:'number',minimum:0,maximum:1e40}, radius:distance,
+      x:component,y:component,z:component,vx:component,vy:component,vz:component,
+    }, ['name','color','massKg','radius'])},
+    durationS:{type:'number',exclusiveMinimum:0,maximum:1e15},
+    samples:{type:'integer',minimum:2,maximum:256},span:distance,profile:{enum:['offline','realtime']},
+  },['bodies','durationS','samples','span']),
+}
+export type ScienceModel = keyof typeof scienceInputs
+export const scienceModels = Object.keys(scienceInputs) as ScienceModel[]
+const topics = ['spec', 'science', 'media', 'planet', 'map', 'hex', 'system', 'gas', 'modules', 'presets', 'run', 'scene', 'timeline', 'model']
 /** Only the five operations below are advertised. Backend fields are queried on demand. */
 export const agentTools = [
   {
     name: 'orbcraft_eval',
-    description: 'Start with scene or a planet preset and optional scene overrides. Edit with patch. Validate before commit. Optional preview and files in one call. See inspect for examples.',
+    description: 'Start with scene, from a gravity.ref, or a planet preset and optional scene overrides. Edit with patch. Validate before commit. Optional preview and files in one call. See inspect for examples.',
     inputSchema: schema({
       kind: {enum: ['planet', 'map', 'hex', 'system', 'gas'], description: 'New scene only. Default planet.'},
       preset: {enum: presetNames},
+      from: {type:'string',description:'Use the latest gravity.ref in this session as a new system scene.'},
       scene: {type: 'object'}, patch: {type: 'object', description: 'Arrays replace. Null restores a default.'},
       preview: {enum: ['single', 'quad', 'storyboard'], description: 'Return an image. Quad supports planet and gas. Storyboard supports planet, gas and system.'}, base, ...output,
     }),
   },
   {
     name: 'orbcraft_inspect',
-    description: 'Read summary, exact scene or short reference. Probe [east degrees, north degrees], a system [x,y] in metres at time zero, or a hex [column,row].',
+    description: 'Read a scene or solve one scientific model without editing. See topic science for inputs. Probe [east degrees, north degrees], a system [x,y] in metres at time zero, or a hex [column,row].',
     inputSchema: schema({
-      binary:schema({m1Kg:{type:'number',exclusiveMinimum:0},m2Kg:{type:'number',exclusiveMinimum:0},
-        semiMajorAxisM:{type:'number',exclusiveMinimum:0},eccentricity:{type:'number',minimum:0,exclusiveMaximum:1}},
-        ['m1Kg','m2Kg','semiMajorAxisM','eccentricity']),
-      star:schema({K:{type:'number',exclusiveMinimum:0},gamma:{type:'number',exclusiveMinimum:1},
-        centralPressurePa:{type:'number',exclusiveMinimum:0}},['K','gamma','centralPressurePa']),
-      relativity:schema({
-      massKg:{type:'number',exclusiveMinimum:0},spin:{type:'number',minimum:0,maximum:1},
-      shadow:schema({alpha:{type:'number'},inclinationRad:{type:'number',minimum:0,maximum:Math.PI}},['alpha','inclinationRad']),
-      radiusM:{type:'number',exclusiveMinimum:0,description:'Static observer radius in metres, spin=0 only'},
-      impact:{type:'number',minimum:0,description:'Impact magnitude in GM/c², spin=0 only'},
-      profile:{enum:['offline','realtime']},
-      trajectory:schema({kind:{enum:['particle','photon']},radius:{type:'number',exclusiveMinimum:2},
-        radialRate:{type:'number'},angularMomentum:{type:'number'},interval:{type:'number',minimum:0},
-        outerRadius:{type:'number',exclusiveMinimum:2}},['kind','radius','radialRate','angularMomentum','interval'])
-    },['massKg']),orbit:{type:'object',additionalProperties:false,required:['phase','eccentricity'],properties:{
-        phase:{type:'number',description:'Mean anomaly, radians'},eccentricity:{type:'number',minimum:0,exclusiveMaximum:1},profile:{enum:['offline','realtime']}}},climate:{type:'object',additionalProperties:false,description:'Standalone illustrative climate experiment. Defaults to offline.',properties:{
-        scenario:{enum:['earth','titan','airless','cryogenian','huronian','lava','gas','ice','star']},
-        profile:{enum:['offline','realtime']},durationS:{type:'number',exclusiveMinimum:0,maximum:86400},image:{type:'boolean'}}},frame: {type: 'integer', minimum: 0, description: 'Zero-based frame for single preview, timeline or gas probe.'},
+      ...scienceInputs,
+      compact: {type:'boolean', description:'Gravity only. Omit track arrays and pass gravity.ref to eval.from in this session.'},
+      frame: {type: 'integer', minimum: 0, description: 'Zero-based frame for single preview, timeline or gas probe.'},
       codecs: {const:true,description:'Probe actual FFmpeg encoders on a small frame, without a scene.'},
       audio: {const:true,description:'Preview up to 3 seconds of system sonification as stereo WAV.'},
       topic: {enum: topics}, at: {type: 'array', minItems: 2, maxItems: 2, items: {type: 'number'}},
@@ -89,7 +110,9 @@ export const agentTools = [
 export function agentSpec(topic = 'spec'): AgentData {
   switch (topic) {
     case 'spec': return {
-      protocol: 1, operations: ['eval', 'inspect', 'tx', 'export', 'run'], topics: [...topics],
+      protocol: 1, operations: agentTools.map(tool => tool.name.slice('orbcraft_'.length)), topics: [...topics],
+      intent: {inspect:'Discover, solve or preview', eval:'Create or edit one scene', tx:'Checkpoint or revert',
+        export:'Write current scene', run:'Produce recipe variants'},
       start: {op: 'eval', scene: {seed: 31, palette: 'ice'}},
       edit: {op: 'eval', base: 1, patch: {longitude: 75}, preview: 'single'},
       climate:{op:'inspect',climate:{scenario:'titan',durationS:3600,profile:'offline'}},
@@ -98,7 +121,24 @@ export function agentSpec(topic = 'spec'): AgentData {
       save: {op: 'export', base: 2, name: 'ice-31', out: ['png', 'glb']},
       batch: {op: 'run', name: 'set-1', recipe: {format: 'orbcraft-run/1', variants: [{id: 'ice', patch: {palette: 'ice'}}], outputs: [{format: 'png'}, {format: 'map-pdf', paper: 'a4'}]}},
       media: {codecs:{op:'inspect',codecs:true},audio:{op:'inspect',audio:true},system:{op:'inspect',topic:'system'}},
-      help: 'Batch uses op. Omit op in MCP arguments or call(op, args). Inspect presets for video and model examples, or planet, gas, system, map or hex for fields. Arrays replace. Patch null removes a field.',
+      help: 'Inspect science for numerical models. Batch uses op. Omit op in MCP arguments or call(op, args). Inspect presets for video and model examples, or planet, gas, system, map or hex for fields. Arrays replace. Patch null removes a field.',
+    }
+    case 'science': return {
+      operation:'inspect', models:structuredClone(scienceInputs),
+      usage:'Supply one model per call. No scene or revision change. SI unless specified. Angles in radians.',
+      purpose:{
+        orbit:'Elliptic Kepler equation. Mean anomaly to eccentric anomaly.',
+        climate:'Illustrative evolution from scenario initial conditions. Optional segments and final temperature PNG.',
+        gravity:'Integrate trajectories for a system scene. Zero mass means a passive tracer.',
+        binary:'Peters binary radiation rates and time to cutoff within model limits.',
+        star:'TOV equilibrium for a polytropic equation of state.',
+        relativity:'Black hole scales, shadow and trajectories. Trajectory radius is in GM/c^2.',
+      } satisfies Record<ScienceModel,string>,
+      gravity:{model:'Newtonian point masses, no collision response. Unique body names. Playback spans 4 s.',
+        example:{op:'inspect',compact:true,gravity:{durationS:3600,samples:64,span:4e7,bodies:[
+          {name:'Primary',color:'#3377cc',radius:6371000,massKg:5.972e24},
+          {name:'Probe',color:'#ffffff',radius:100000,massKg:0,x:7000000,vy:7546}]}},
+        next:'Pass gravity.ref to eval.from before another gravity solve, then use preview or export.'},
     }
     case 'media': {
       const kinds=mediaCatalog()

@@ -1,5 +1,7 @@
 # Agent 与生产后端清单
 
+在独立包中运行 `node scripts/agent.mjs spec science` 查询六种计算模型的参数。用 `node scripts/agent.mjs batch docs/examples/agent-science.jsonl --dir ./science-output` 运行连续气候实验和牛顿引力回放。后者将物理时长压缩为四秒，CSV 时间为回放秒。紧凑模式只返回诊断与同会话的场景引用。需要跨进程交接时请保存完整的 gravity.scene 与诊断。
+
 从 `27af8d51` 盘点后加入内置动画与缓存。运行 `node scripts/agent.mjs spec media` 查询当前包。五类场景共 50 个输出选项，其中 43 个可在 PATH 为空的 Node 环境生成。包含跨场景同名格式。批量配方另有 13 个选项。
 
 | 场景 | 无外部程序 | 需要外部程序 |

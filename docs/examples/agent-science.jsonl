@@ -1,0 +1,6 @@
+{"op":"inspect","climate":{"scenario":"titan","durationS":600,"segments":3,"profile":"realtime"}}
+{"op":"inspect","compact":true,"gravity":{"durationS":3600,"samples":128,"span":18000000,"bodies":[{"name":"Primary","color":"#3377cc","massKg":5.972e24,"radius":6371000},{"name":"Probe","color":"#ffffff","massKg":0,"radius":100000,"x":7000000,"vy":7546}]}}
+{"op":"eval","from":"gravity-1","base":0}
+{"op":"tx","action":"checkpoint","tag":"integrated","base":1}
+{"op":"inspect","topic":"model","base":1}
+{"op":"export","base":1,"name":"orbit","out":["csv","json","png","animated"]}

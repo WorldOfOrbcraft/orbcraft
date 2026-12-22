@@ -321,6 +321,14 @@ test('portable agent works offline without the main package, dependencies or bro
     assert.equal(pkg.peerDependencies, undefined)
     assert.ok((await readFile(join(cwd, 'dist/THIRD-PARTY.md'), 'utf8')).includes('d3-geo'))
     const cli = pkg.bin['orbcraft-agent']
+    const experiment = execFileSync('node', [cli, 'batch', 'docs/examples/agent-science.jsonl', '--dir', 'outputs'],
+      {cwd, windowsHide:true, encoding:'utf8', timeout:20_000}).trim().split('\n').map(line => JSON.parse(line))
+    assert.equal(experiment.length, 6)
+    assert(experiment.every(reply => reply.ok))
+    assert.equal(experiment[0].climate.series.length, 3)
+    assert.equal(experiment[1].gravity.scene, undefined)
+    assert.equal(experiment[2].summary.motion, 'sampled')
+    assert.equal((await readFile(join(cwd,'outputs','orbit','system-animated.glb'))).toString('ascii',0,4), 'glTF')
     const example = JSON.parse(execFileSync('node', [cli, 'eval', 'docs/examples/agent-planet.json', '--dir', 'outputs'],
       {cwd, windowsHide: true, encoding: 'utf8', timeout: 10_000}))
     assert.equal(example.ok, true)

@@ -34,7 +34,7 @@ for (const bundle of Array.isArray(result) ? result : [result]) {
   }
 }
 const {version, license} = JSON.parse(readFileSync('package.json', 'utf8'))
-for (const file of ['scripts/agent.mjs', 'docs/agent-backends.md', 'docs/examples/agent-session.jsonl', 'docs/examples/agent-planet.json', 'docs/examples/agent-gas.json', 'docs/examples/agent-clouds.json', 'docs/examples/agent-studio.jsonl', 'docs/examples/agent-system.jsonl', 'docs/examples/agent-offline.jsonl', 'LICENSE']) {
+for (const file of ['scripts/agent.mjs', 'docs/agent-backends.md', 'docs/examples/agent-session.jsonl', 'docs/examples/agent-science.jsonl', 'docs/examples/agent-planet.json', 'docs/examples/agent-gas.json', 'docs/examples/agent-clouds.json', 'docs/examples/agent-studio.jsonl', 'docs/examples/agent-system.jsonl', 'docs/examples/agent-offline.jsonl', 'LICENSE']) {
   const path = join(target, file)
   mkdirSync(dirname(path), {recursive: true})
   copyFileSync(file, path)
@@ -52,6 +52,7 @@ writeFileSync(join(target, 'README.md'), [
   '```sh',
   'node scripts/agent.mjs spec',
   'node scripts/agent.mjs batch docs/examples/agent-session.jsonl',
+  'node scripts/agent.mjs batch docs/examples/agent-science.jsonl --dir ./science-output',
   'node scripts/agent.mjs eval docs/examples/agent-planet.json --dir ./outputs',
   'node scripts/agent.mjs eval docs/examples/agent-gas.json --dir ./outputs',
   'node scripts/agent.mjs spec planet',

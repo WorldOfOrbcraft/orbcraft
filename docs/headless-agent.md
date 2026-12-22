@@ -6,6 +6,30 @@
 
 # Orbcraft 无头模式
 
+## 五个操作共用一个会话
+
+| 意图 | 操作 | 对场景的影响 |
+|---|---|---|
+| 发现能力、求解、读取与预览 | `inspect` | 不改版本。科学模型见 `spec science`，交付格式见 `spec media` |
+| 创建或修改 | `eval` | 用 scene、preset、from 创建，或用 patch 修改。可选预览和文件输出成功后才提交 |
+| 保存与回退 | `tx` | 检查点保存场景，恢复和撤销生成新版本，不撤回文件 |
+| 交付当前场景 | `export` | 写入新目录，不改变场景 |
+| 批量制作 | `run` | 根据制作配方生成变体，复用已校验的产物 |
+
+在新的独立包会话中执行[科学计算示例](examples/agent-science.jsonl)。示例先运行泰坦气候实验，再独立求解轨道并输出 CSV、JSON、PNG 和动画 GLB。两次实验不交换物理状态。
+
+```sh
+rtk proxy node scripts/agent.mjs spec science
+rtk proxy node scripts/agent.mjs batch docs/examples/agent-science.jsonl --dir ./science-output
+```
+
+每次 `inspect` 提供一个模型，包括 orbit、climate、gravity、binary、star 或 relativity。科学模型按需加载。复用同一个进程时，气候和引力各保留最近一次成功请求的结果。相同输入直接返回副本，修改参数后重新计算。首次求解与缓存命中要分开计时。
+
+- **气候**。可用 `segments` 连续推进 1 至 24 段，每段为 `durationS` 秒，总计至多 86400 秒、4096 个子步。返回最终状态汇总及各段的收支与残差。只为末帧出图。下一条请求从情景初值重新开始或命中缓存。
+- **引力**。输入位置、速度、质量、半径的单位依次为 m、m/s、kg、m。0 kg 表示测试粒子。使用牛顿点质量和定步长速度 Verlet 法，离线与实时档每个采样间隔分别积分 16 和 4 步。检查能量漂移、最小采样间距与重叠警告。没有碰撞响应或软化，近距离相遇应增加采样并对照收敛。采样间的穿越可能漏检。
+- **交给场景**。传 `compact:true` 时省略轨迹数组，把返回的 `gravity.ref` 传给 `eval.from`。示例使用新会话的第一条引用。引用只在同一会话中有效，下一次不同的成功引力计算会替换它。可通过 `tx` 保留已建立的场景。跨进程时省略 compact，保存 `gravity.kind` 和 `gravity.scene` 后交给 eval。
+- **时间轴**。物理时间 `durationS` 线性映射到 4 秒回放。场景和导出轨迹使用回放秒，物理秒等于回放秒乘以 `durationS / 4`。回放插值不重新积分，诊断量随求解回复返回，应单独保存。
+
 目标是让代理在没有页面、显卡、数据库或常驻网络服务的环境里，用一个 JSON 会话完成可复现的编辑，并直接交付图、视频和可导入 Unity、Unreal、Blender 的模型文件。
 参考 [Sculta 的代理接口](https://github.com/wrong-nebula/sculta/blob/main/AGENTS.md) 对工具数量、场景检查和增量反馈的取舍。
 Orbcraft 使用自己的 JSON 场景，沿用现有行星配方、球面投影和六角网格语义。
