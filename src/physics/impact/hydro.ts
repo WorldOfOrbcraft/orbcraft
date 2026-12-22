@@ -221,13 +221,33 @@ export function stepHydro(s:HydroState,maxStepS:number,tree?:HydroTreePolicy):Hy
   return advanceHydro(s,maxStepS,undefined,undefined,checkedPolicy(tree)).state
 }
 
-function advanceHydro(s:HydroState,maxStepS:number,search?:PairSearch,previous?:ReturnType<typeof sample>,tree?:HydroTreePolicy) {
+// Distinct mutable vectors even when callers share a bulk velocity across particles.
+function copyHydro(s:HydroState):HydroState {
+  return {...s,materials:structuredClone(s.materials),particles:s.particles.map(q=>({
+    ...q,positionM:[...q.positionM],velocityMs:[...q.velocityMs],
+  }))}
+}
+
+function advanceHydro(s:HydroState,maxStepS:number,search?:PairSearch,previous?:ReturnType<typeof sample>,tree?:HydroTreePolicy,spare?:HydroState) {
   if(!positive(maxStepS)) throw RangeError('Invalid step')
   const start=derivatives(s,previous,false,tree)
   let dt=Math.min(maxStepS,start.stepS)
+  const out=spare ?? copyHydro(s), p=out.particles
   for(let retry=0;retry<24;retry++,dt/=2) {
     if(!(s.timeS+dt>s.timeS)||!Number.isFinite(s.timeS+dt)) throw RangeError('Hydro step underflow or overflow')
-    const out=structuredClone(s), p=out.particles
+    // Stream buffers never escape. Reset all evolving fields before each trial.
+    if(spare || retry) {
+      out.timeS=s.timeS
+      out.steps=s.steps
+      for(let i=0;i<p.length;i++) {
+        const q=p[i],old=s.particles[i]
+        q.energyJkg=old.energyJkg
+        for(let d=0;d<3;d++) {
+          q.positionM[d]=old.positionM[d]
+          q.velocityMs[d]=old.velocityMs[d]
+        }
+      }
+    }
     p.forEach((q,i)=>{
       accumulate(q.positionM,q.velocityMs,dt/2)
       accumulate(q.velocityMs,start.a[i],dt/2)
@@ -238,7 +258,7 @@ function advanceHydro(s:HydroState,maxStepS:number,search?:PairSearch,previous?:
     if(mid.stepS<dt*.8) continue
     const mean=p.map((q,i)=>{
       const old=s.particles[i]
-      q.velocityMs=[...old.velocityMs]
+      for(let d=0;d<3;d++) q.velocityMs[d]=old.velocityMs[d]
       q.energyJkg=old.energyJkg
       accumulate(q.velocityMs,mid.a[i],dt)
       accumulate(q.positionM,q.velocityMs,dt/2)
@@ -264,15 +284,17 @@ function advanceHydro(s:HydroState,maxStepS:number,search?:PairSearch,previous?:
 export function* integrateHydro(input:HydroState,untilS:number,maxStepS:number,every=1,tree?:HydroTreePolicy) {
   if(!Number.isFinite(untilS)||untilS<input.timeS||!positive(maxStepS)||!Number.isSafeInteger(every)||every<1)
     throw RangeError('Invalid hydro interval')
-  let state=structuredClone(input)
+  let state=copyHydro(input)
   const policy=checkedPolicy(tree)
   // h is fixed for this stream. Recheck displacement on every trial, including retries.
   const search=createSphPairSearch3(state.hM)
   // Only copies leave the generator, so the accepted EOS and pair data
   // remain valid for the next step even if a caller edits a yielded frame.
   let snapshot=sample(state,search)
+  let spare:HydroState|undefined
   while(state.timeS<untilS) {
-    const next=advanceHydro(state,Math.min(maxStepS,untilS-state.timeS),search,snapshot,policy)
+    const next=advanceHydro(state,Math.min(maxStepS,untilS-state.timeS),search,snapshot,policy,spare)
+    spare=state
     state=next.state
     snapshot=next.snapshot
     if(state.steps%every===0||state.timeS>=untilS) yield structuredClone(state)

@@ -58,6 +58,18 @@ export const materialFields = {
   taylorQuinney:fraction,hardeningModulus:nonnegative,
 }
 const scienceInputs = {
+  tetra:{...schema({profile,loading:{enum:['tension','compression']},speedMs:{...nonnegative,maximum:60},
+    from:{type:'string'},event:{type:'integer',minimum:0,maximum:511},
+    durationS:{type:'number',minimum:1e-7,maximum:2e-4},releaseFaces:{type:'boolean'}}),
+    if:{anyOf:[{required:['from']},{required:['event']}]},
+    then:{required:['from','event'],not:{anyOf:[{required:['loading']},{required:['speedMs']}]}}},
+  hydro:{oneOf:[
+    schema({profile,from:{type:'string',pattern:'^collision-[0-9]+$'},event:{type:'integer',minimum:0,maximum:511},
+      durationS:positive,maxStepS:positive,resolution:{type:'integer',minimum:3,maximum:9},hM:positive,
+      energyJkg:positive,gamma:{type:'number',exclusiveMinimum:1},viscosity:nonnegative,
+      selfGravity:{type:'boolean'},particles:{type:'boolean'}},['from','event','durationS','energyJkg']),
+    schema({from:{type:'string',pattern:'^hydro-[0-9]+$'},durationS:positive,maxStepS:positive,particles:{type:'boolean'}},
+      ['from','durationS'])]},
   plastic:schema({profile,material:schema(materialFields,['density','bulkModulus','shearModulus','cohesion']),
     segments:{type:'array',minItems:1,maxItems:64,items:schema({durationS:positive,
       gradient:{type:'array',minItems:9,maxItems:9,items:{type:'number'},description:'Row-major velocity gradient in 1/s.'}},
@@ -169,6 +181,8 @@ export function agentSpec(topic = 'spec'): AgentData {
       operation:'inspect', models:structuredClone(scienceInputs),
       usage:'Supply one model per call. No scene or revision change. SI unless specified. Angles in radians.',
       purpose:{
+        tetra:'3D solid block with plasticity, porosity and cohesive damage. Optional from and event apply contact normal speed only as initial compression (0..60 m/s).',
+        hydro:'3D ideal gas SPH. Start with collision.ref, zero-based event and initial energyJkg. Continue from hydro.ref. Set particles:true for the final fields.',
         plastic:'Single material point under successive velocity gradients. SI, stress in Pa, energy per volume.',
         shock:'One-dimensional gas shock tube benchmark with reference errors. Request fields for spatial arrays.',
         voxel:'Illustrative fracture of the incoming pair from a collision with snapshots:true. Use from and zero-based event. eval.from freezes the fragments.',

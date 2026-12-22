@@ -534,7 +534,7 @@ console.log(entry.outcome, Math.round(crater.finalDiameterM), (sheet.solidifiedS
 
 <!-- exports:start -->
 
-<details><summary>展开 70 个导出名称</summary>
+<details><summary>展开 71 个导出名称</summary>
 
 **运行时**
 
@@ -542,13 +542,13 @@ console.log(entry.outcome, Math.round(crater.finalDiameterM), (sheet.solidifiedS
 
 `fluidizeImpact`、`hugoniotState`、`inspectHydro`、`inspectTetra`、`integrateHydro`、`integrateTetra`、`isImpactEOS`、`isentropicProcess`、`linearUsUpState`、`mixture`
 
-`phase`、`plasticity`、`porosity`、`radDiffusion`、`refinement`、`relaxation`、`releaseTetraFaces`、`remnants`、`seedHydroStrata`、`seedSolidPoint`
+`phase`、`plasticity`、`porosity`、`radDiffusion`、`refinement`、`relaxation`、`releaseTetraFaces`、`remnants`、`seedContactHydro`、`seedHydroStrata`
 
-`seedTetra`、`shockFromParticleSpeed`、`shockTube`、`soundSpeedFromPressure`、`sphCurl3`、`sphDensity3`、`sphDivergence3`、`sphGradient3`、`sphInterpolate3`、`sphKernel3`
+`seedSolidPoint`、`seedTetra`、`shockFromParticleSpeed`、`shockTube`、`soundSpeedFromPressure`、`sphCurl3`、`sphDensity3`、`sphDivergence3`、`sphGradient3`、`sphInterpolate3`
 
-`sphLaplacian3`、`sphPairs3`、`sphPairsPacked3`、`sphSlope3`、`sphSmooth3`、`spinContact`、`stepHydro`、`stepTetra`、`stepThermalHydro`、`strata`
+`sphKernel3`、`sphLaplacian3`、`sphPairs3`、`sphPairsPacked3`、`sphSlope3`、`sphSmooth3`、`spinContact`、`stepHydro`、`stepTetra`、`stepThermalHydro`
 
-`surfaceFit`、`tetraBlock`、`tetraGeometry`、`tetraGradient`、`treeGravity`、`validateEOS`
+`strata`、`surfaceFit`、`tetraBlock`、`tetraGeometry`、`tetraGradient`、`treeGravity`、`validateEOS`
 
 **仅类型**
 

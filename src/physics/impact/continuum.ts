@@ -1,4 +1,5 @@
 export * from './hydro'
+export * from './contactHydro'
 export * from './transport'
 export * from './solidPath'
 export * from './tetra'

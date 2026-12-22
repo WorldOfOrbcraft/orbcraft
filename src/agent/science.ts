@@ -3,8 +3,9 @@ import {AgentFault, fields, record, type AgentData} from './contracts'
 import type {ScienceModel} from './spec'
 
 type TrackModel = 'gravity' | 'collision'
-async function solve(model: Exclude<ScienceModel,TrackModel | 'climate' | 'voxel'>, input: unknown): Promise<AgentData> {
+async function solve(model: Exclude<ScienceModel,TrackModel | 'climate' | 'voxel' | 'hydro'>, input: unknown): Promise<AgentData> {
   switch (model) {
+    case 'tetra': return (await import('./tetra')).inspectTetraExperiment(input)
     case 'shock': return (await import('./shock')).inspectShock(input)
     case 'plastic': return (await import('./plastic')).inspectPlastic(input)
     case 'binary':
@@ -39,8 +40,31 @@ export class ScienceSession {
   private checkpoint?: {ref:string; cursor:ClimateCursor}
   private gravity?: {cursor:GravityCursor; timeS:number}
   private tracks: Partial<Record<TrackModel, Track>> = {}
-  private sequence = {gravity:0, collision:0, climate:0, voxel:0}
-  private experiments: Partial<Record<'shock'|'plastic'|'voxel',{input:unknown;result:AgentData}>> = {}
+  private sequence = {gravity:0, collision:0, climate:0, voxel:0, hydro:0}
+  private experiments: Partial<Record<'shock'|'plastic'|'voxel'|'tetra',{input:unknown;result:AgentData}>> = {}
+  private fluid?: {input:unknown;result:AgentData;ref:string;cursor:import('./hydro').HydroCursor}
+
+  private contact(from:unknown,event:unknown) {
+    const {track} = this.sample(from,0)
+    const events = track.summary.events as AgentData[]
+    if (typeof event !== 'number' || !Number.isInteger(event) || event < 0 || event >= events.length)
+      throw new AgentFault('invalid_input','Select an existing zero-based collision event')
+    return {track,impact:events[event]}
+  }
+
+  private async flow(input:unknown) {
+    record(input,'hydro')
+    const {from,event,...request} = input
+    const contact = event === undefined ? undefined : this.contact(from,event).impact
+    if (this.fluid && isDeepStrictEqual(input,this.fluid.input)) return structuredClone(this.fluid.result)
+    if (!contact && (!this.fluid || from !== this.fluid.ref)) expired()
+    const {advanceFlow} = await import('./hydro')
+    const {cursor,summary} = advanceFlow(request,contact ? undefined : this.fluid?.cursor,contact)
+    const ref = 'hydro-'+ ++this.sequence.hydro
+    const result = {hydro:{...summary,ref,from,...(contact && {event})}}
+    this.fluid = {input,result,ref,cursor}
+    return structuredClone(result)
+  }
 
   private sample(ref:unknown, index:unknown) {
     const track = this.tracks.collision
@@ -110,22 +134,31 @@ export class ScienceSession {
 
   async inspect(model:ScienceModel, input:unknown, compact:unknown): Promise<AgentData> {
     if (model === 'climate') return this.weather(input)
-    if (model === 'voxel' || model === 'shock' || model === 'plastic') {
+    if (model === 'hydro') return this.flow(input)
+    if (model === 'voxel' || model === 'shock' || model === 'plastic' || model === 'tetra') {
       const cached = this.experiments[model]
       let result:AgentData
-      if (model === 'voxel') {
+      if (model === 'tetra') {
+        record(input,'tetra')
+        const {from,event,...settings} = input
+        const contact = from!==undefined || event!==undefined ? this.contact(from,event).impact : undefined
+        if (cached && isDeepStrictEqual(cached.input,input)) return structuredClone(cached.result)
+        if (contact) fields(settings,['profile','durationS','releaseFaces'],'contact tetra')
+        result = await solve(model,contact ? {...settings,loading:'compression',speedMs:contact.normalSpeedMps} : input)
+        if (contact) {
+          record(result.tetra,'tetra result')
+          result.tetra.source = {from,event,timeS:contact.timeS,transfer:'normal approach speed only'}
+        }
+      } else if (model === 'voxel') {
         record(input,'voxel')
         const {from,event,...settings} = input
-        const {track} = this.sample(from,0)
-        const events = track.summary.events as AgentData[]
-        if (typeof event !== 'number' || !Number.isInteger(event) || event < 0 || event >= events.length)
-          throw new AgentFault('invalid_input','Select an existing zero-based collision event')
+        const {track,impact} = this.contact(from,event)
         if (cached && isDeepStrictEqual(cached.input,input)) return structuredClone(cached.result)
         const {inspectVoxel} = await import('./voxel')
-        result = await inspectVoxel(settings,events[event].incoming)
+        result = await inspectVoxel(settings,impact.incoming)
         record(result.voxel,'voxel result')
         record(track.input,'collision')
-        Object.assign(result.voxel,{from,event,timeS:events[event].timeS,span:track.input.span,
+        Object.assign(result.voxel,{from,event,timeS:impact.timeS,span:track.input.span,
           ref:'voxel-'+ ++this.sequence.voxel})
       } else {
         if (cached && isDeepStrictEqual(cached.input,input)) return structuredClone(cached.result)

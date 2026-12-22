@@ -1,0 +1,116 @@
+import {plasticMaterial} from '../physics/impact/plasticity'
+import {illustrativePorousRock} from '../physics/impact/porosity'
+import type {SolidLaw} from '../physics/impact/solidPath'
+import {inspectTetra, releaseTetraFaces, stepTetra, tetraBlock, type TetraState} from '../physics/impact/tetra'
+import {AgentFault, fields, record, type AgentData} from './contracts'
+import {agentProfile} from './profile'
+
+const invalid = (message: string): never => { throw new AgentFault('invalid_input', message) }
+
+function boundedNumber(value: unknown, name: string, fallback: number, min: number, max: number): number {
+  if (value === undefined) return fallback
+  if (typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max) return value
+  return invalid(`${name} must be a finite number in [${min}, ${max}]`)
+}
+
+function summarize(state: TetraState, diagnostics: ReturnType<typeof inspectTetra>) {
+  const {cells, massesKg, momentum, angularMomentum, kineticJ, elasticJ, plasticJ, compactionJ} = diagnostics
+  let volumeM3 = 0
+  let axialStressPaM3 = 0
+  let damagedElements = 0
+  let failedElements = 0
+  let minRetention = 1
+  let maxTemperatureK = 0
+  let maxOpeningM = 0
+  let minDistension = Infinity
+  for (const [i, cell] of cells.entries()) {
+    const {matrix, pores} = state.elements[i].point
+    volumeM3 += cell.volumeM3
+    axialStressPaM3 += cell.stressPa[0] * cell.volumeM3
+    if (cell.retention < 1) damagedElements++
+    if (pores.failed) failedElements++
+    minRetention = Math.min(minRetention, cell.retention)
+    maxTemperatureK = Math.max(maxTemperatureK, matrix.temperature)
+    maxOpeningM = Math.max(maxOpeningM, pores.openingMax)
+    minDistension = Math.min(minDistension, pores.alpha)
+  }
+  const summary = {
+    timeS: state.timeS, nodes: state.nodes.length,
+    massKg: massesKg.reduce((sum, mass) => sum + mass, 0), volumeM3,
+    momentumKgMs: momentum, angularMomentumKgM2S: angularMomentum,
+    meanAxialStressPa: axialStressPaM3 / volumeM3,
+    damagedElements, failedElements, minRetention, maxTemperatureK, maxOpeningM, minDistension,
+    kineticJ, elasticJ, plasticJ, compactionJ,
+  }
+  if (!Object.values(summary).flat().every(Number.isFinite)) invalid('Tetra response exceeds numeric range')
+  return summary
+}
+
+/** Free 3D block with an initial affine axial velocity and no applied work thereafter. */
+export function inspectTetraExperiment(input: unknown): AgentData {
+  record(input, 'tetra')
+  const prototype = Object.getPrototypeOf(input)
+  if (prototype !== Object.prototype && prototype !== null) invalid('Expected a plain tetra object')
+  fields(input, ['profile', 'loading', 'speedMs', 'durationS', 'releaseFaces'], 'tetra')
+  const {mode: profile} = agentProfile(input.profile)
+  const {loading = 'tension', releaseFaces = true} = input
+  if (loading !== 'tension' && loading !== 'compression') invalid('loading must be tension or compression')
+  if (typeof releaseFaces !== 'boolean') invalid('releaseFaces must be boolean')
+  const speedMs = boundedNumber(input.speedMs, 'speedMs', 50, 0, 60)
+  const durationS = boundedNumber(input.durationS, 'durationS', 8e-5, 1e-7, 2e-4)
+  const maxStepS = profile === 'offline' ? 5e-7 : 2e-6
+  const maxSteps = profile === 'offline' ? 512 : 128
+  const law: SolidLaw = {
+    pores: {...illustrativePorousRock(), volume: 1 / 12},
+    skeleton: plasticMaterial({
+      density: 2030, bulkModulus: 30e9, shearModulus: 20e9, cohesion: 80e6,
+      heatCapacity: 800, taylorQuinney: .8, referenceTemperature: 293.15, meltTemperature: 1400,
+    }),
+  }
+  const signedSpeedMs = loading === 'tension' ? speedMs : -speedMs
+  try {
+    const laws = [law]
+    let state = tetraBlock([2, 1, 1], [.5, 1, 1], law, [1, 0, 0], ([x]) => [signedSpeedMs * (x - .5), 0, 0])
+    const initial = summarize(state, inspectTetra(state, laws))
+    // Ignore a rounding-scale remainder. Passing it to the constitutive model
+    // can underflow an internal substep.
+    while (durationS - state.timeS > 8 * Number.EPSILON * durationS) {
+      if (state.steps >= maxSteps) invalid('Tetra step budget exceeded')
+      state = stepTetra(state, laws, Math.min(maxStepS, durationS - state.timeS))
+    }
+    const beforeRelease = summarize(state, inspectTetra(state, laws))
+    const released = releaseFaces ? releaseTetraFaces(state, laws) : null
+    const final = released?.released ? summarize(released.state, inspectTetra(released.state, laws)) : beforeRelease
+    const kineticElasticPlasticChangeJ = final.kineticJ + final.elasticJ + final.plasticJ - initial.kineticJ
+    const material = {
+      preset: 'illustrative-porous-rock',
+      basis: 'Illustrative SI material parameters',
+      skeleton: {...law.skeleton, strengthLimit: null}, // Null denotes an unbounded strength cap.
+      pores: law.pores,
+    }
+    return {tetra: {
+      profile, model: 'Free 3D tetrahedral block with an initial axial velocity gradient',
+      loading, speedMs, durationS, material,
+      mesh: {sizeM: [1, 1, 1], bricks: [2, 1, 1], elements: state.elements.length, flawSeed: 0},
+      integration: {steps: state.steps, maxSteps, maxStepS},
+      initial, final,
+      energy: {
+        kineticElasticPlasticChangeJ,
+        compactionWorkJ: final.compactionJ,
+        interpretation: 'The change includes damage-related softening and time integration error. Compaction work is tracked separately by the material-point model.',
+      },
+      release: {
+        enabled: releaseFaces, faces: released?.released ?? 0,
+        addedNodes: final.nodes - beforeRelease.nodes,
+        massChangeKg: final.massKg - beforeRelease.massKg,
+        kineticChangeJ: final.kineticJ - beforeRelease.kineticJ,
+        momentumChangeKgMs: final.momentumKgMs.map((v, i) => v - beforeRelease.momentumKgMs[i]),
+        angularMomentumChangeKgM2S: final.angularMomentumKgM2S.map((v, i) => v - beforeRelease.angularMomentumKgM2S[i]),
+        contact: 'None after terminal release',
+      },
+    }}
+  } catch (error) {
+    if (error instanceof RangeError) invalid(error.message)
+    throw error
+  }
+}

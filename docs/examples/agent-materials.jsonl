@@ -3,3 +3,7 @@
 {"op":"eval","from":"voxel-1","base":0,"name":"fracture","out":["json","glb","png"]}
 {"op":"inspect","plastic":{"material":{"density":2700,"bulkModulus":50000000000,"shearModulus":30000000000,"cohesion":100000000,"heatCapacity":900,"taylorQuinney":0.9},"segments":[{"durationS":0.01,"gradient":[0,1,0,0,0,0,0,0,0]},{"durationS":0.01,"gradient":[0,-1,0,0,0,0,0,0,0]}]}}
 {"op":"inspect","shock":{"benchmark":"sod","cells":256}}
+{"op":"inspect","hydro":{"from":"collision-1","event":0,"energyJkg":10,"durationS":0.01}}
+{"op":"inspect","hydro":{"from":"hydro-1","durationS":0.01}}
+{"op":"inspect","tetra":{"from":"collision-1","event":0}}
+{"op":"inspect","tetra":{"loading":"tension","speedMs":50}}

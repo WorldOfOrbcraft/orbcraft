@@ -6,7 +6,11 @@
 
 # Orbcraft 无头模式
 
-**材料与冲击实验**。在独立包运行 `node scripts/agent.mjs batch docs/examples/agent-materials.jsonl --dir ./materials-output`。这三个实验独立运行，参数为演示值。
+**材料与冲击实验**。在独立包运行 `node scripts/agent.mjs batch docs/examples/agent-materials.jsonl --dir ./materials-output`。示例使用同一碰撞记录分别初始化体素、流体和固体实验。每条分支单独求解，参数为演示值。
+
+- `hydro` 从碰撞前的两个球体继承质量、半径、球心与平动速度。energyJkg 指定初始比内能。三维 SPH 采用自由边界、固定平滑长度、理想气体和人工黏性，无自旋和材料强度，初始球体未经静力松弛。默认不计自引力，可开 selfGravity。离线和实时默认分辨率为 5 和 3。分辨率 3–9 对应共 38–778 个粒子，半径相差悬殊时应检查邻居数。
+- 续算传 `hydro:{from:"hydro-1",durationS:0.01}`。contactTimeS 是原始碰撞时刻，startS、timeS 从接触开始计秒。初末能量和动量按本段统计，peakPressurePa 为末态空间峰值。particles 开启末态粒子和局部场。每次最多执行 min(512, floor(24000000 / 粒子数²)) 步，超限缩短时段，旧引用仍有效。
+- `tetra` 在 12 个四面体上联算弹塑性、压实和黏聚损伤。给出 from 与 event 时，仅将法向接近速度用于试块初始压缩，限定 0–60 m/s。独立运行可指定 loading 和 speedMs。示意岩石参数随结果返回，断面仅在积分结束时释放，释放后不继续接触求解。
 
 - `voxel` 读取当前碰撞记录的 `incoming`，要求原请求启用 snapshots。from 指向 collision.ref，event 从零开始。相对强度和碎裂速度是人为设定，初始自旋为零。默认离线网格分辨率 11、最多 16 块，实时为 7 和 8。用 `eval.from` 加载 voxel.ref 可导出静态等体积球体。碎片编号仅在该事件内有效，原碰撞回放不会替换。平动能按入射质心系计算，自转能单列。
 - `plastic` 对单个材料点连续加载。密度为 kg/m³，模量、内聚强度与应力为 Pa，温度为 K。gradient 是按行展开的九分量速度梯度，单位 s⁻¹。各段继承应力、温度、塑性应变，能量收支单位 J/m³。最多 64 段、共 16384 个子步。离线和实时的应变增量上限分别为 0.0001、0.001。
