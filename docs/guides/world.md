@@ -534,27 +534,29 @@ console.log(entry.outcome, Math.round(crater.finalDiameterM), (sheet.solidifiedS
 
 <!-- exports:start -->
 
-<details><summary>展开 75 个导出名称</summary>
+<details><summary>展开 78 个导出名称</summary>
 
 **运行时**
 
 `SPH_SUPPORT`、`advanceFracture`、`advanceSolidPoint`、`blastBench`、`calibration`、`checkShockJump`、`crackSurface`、`createSphPairSearch3`、`densityFromPressureEnergy`、`energyFromPressure`
 
-`evaluateEOS`、`fluidizeImpact`、`hugoniotState`、`inspectHydro`、`inspectTetra`、`integrateHydro`、`integrateTetra`、`isImpactEOS`、`isentropicProcess`、`linearUsUpState`
+`evaluateEOS`、`firstTetraImpact`、`fluidizeImpact`、`hugoniotState`、`inspectHydro`、`inspectTetra`、`integrateHydro`、`integrateTetra`、`isImpactEOS`、`isentropicProcess`
 
-`mixture`、`phase`、`plasticity`、`porosity`、`radDiffusion`、`refinement`、`relaxation`、`releaseFailedFaces`、`releaseTetraFaces`、`remnants`
+`linearUsUpState`、`mixture`、`phase`、`plasticity`、`porosity`、`radDiffusion`、`refinement`、`relaxation`、`releaseFailedFaces`、`releaseTetraFaces`
 
-`resolveTetraContact`、`seedContactHydro`、`seedHydroStrata`、`seedSolidPoint`、`seedTetra`、`shockFromParticleSpeed`、`shockTube`、`soundSpeedFromPressure`、`sphCurl3`、`sphDensity3`
+`remnants`、`resolveTetraContact`、`seedContactHydro`、`seedHydroStrata`、`seedSolidPoint`、`seedTetra`、`shockFromParticleSpeed`、`shockTube`、`soundSpeedFromPressure`、`sphCurl3`
 
-`sphDivergence3`、`sphGradient3`、`sphInterpolate3`、`sphKernel3`、`sphLaplacian3`、`sphPairs3`、`sphPairsPacked3`、`sphSlope3`、`sphSmooth3`、`spinContact`
+`sphDensity3`、`sphDivergence3`、`sphGradient3`、`sphInterpolate3`、`sphKernel3`、`sphLaplacian3`、`sphPairs3`、`sphPairsPacked3`、`sphSlope3`、`sphSmooth3`
 
-`stepHydro`、`stepTetra`、`stepThermalHydro`、`strata`、`surfaceFit`、`tetraBlock`、`tetraGeometry`、`tetraGradient`、`treeGravity`、`validateEOS`
+`spinContact`、`stepHydro`、`stepTetra`、`stepThermalHydro`、`strata`、`surfaceFit`、`tetraBlock`、`tetraFragments`、`tetraGeometry`、`tetraGradient`
+
+`treeGravity`、`validateEOS`
 
 **仅类型**
 
-`EOSState`、`FractureState`、`HydroParticle`、`HydroState`、`HydroThermalLaw`、`HydroTreePolicy`、`ImpactEOS`、`ShockCheck`、`ShockedState`、`SolidLaw`
+`EOSState`、`FractureOptions`、`FractureState`、`HydroParticle`、`HydroState`、`HydroThermalLaw`、`HydroTreePolicy`、`ImpactEOS`、`ShockCheck`、`ShockedState`
 
-`SolidNode`、`SolidPoint`、`SphVec3`、`TetraInput`、`TetraState`
+`SolidLaw`、`SolidNode`、`SolidPoint`、`SphVec3`、`TetraInput`、`TetraState`
 
 </details>
 

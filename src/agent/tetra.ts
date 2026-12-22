@@ -1,3 +1,4 @@
+import {tetraFragments} from '../physics/impact/tetraFragments'
 import {plasticMaterial} from '../physics/impact/plasticity'
 import {illustrativePorousRock} from '../physics/impact/porosity'
 import type {SolidLaw} from '../physics/impact/solidPath'
@@ -57,25 +58,38 @@ export interface TetraCursor extends FractureState {
   loading:'tension'|'compression'
   speedMs:number
   restitution:number
+  friction:number
+  scope:'paired'|'all'
+  sweep:boolean
+  maxStepS:number
 }
 
 export function evolveTetra(input:unknown,previous?:TetraCursor) {
   record(input, 'tetra')
   const prototype = Object.getPrototypeOf(input)
   if (prototype !== Object.prototype && prototype !== null) invalid('Expected a plain tetra object')
-  fields(input, previous ? ['durationS','geometry'] :
-    ['profile', 'loading', 'speedMs', 'durationS', 'releaseFaces','restitution','geometry'], 'tetra')
+  fields(input, previous ? ['durationS','geometry','fragments'] :
+    ['profile', 'loading', 'speedMs', 'durationS', 'releaseFaces','restitution','geometry','fragments','friction','scope','sweep','maxStepS'], 'tetra')
   const {mode: profile} = agentProfile(previous?.profile ?? input.profile)
   const {loading = previous?.loading ?? 'tension', releaseFaces = previous ? 'dynamic' : true,geometry=false} = input
   if (loading !== 'tension' && loading !== 'compression') return invalid('loading must be tension or compression')
   if (typeof releaseFaces !== 'boolean' && releaseFaces!=='dynamic') invalid('Invalid releaseFaces mode')
   if (typeof geometry!=='boolean') return invalid('Expected a boolean geometry flag')
-  if (input.restitution!==undefined && releaseFaces!=='dynamic') invalid('Restitution requires dynamic release')
+  if (input.fragments!==undefined && typeof input.fragments!=='boolean') invalid('Expected a boolean fragments flag')
+  if (['restitution','friction','scope','sweep'].some(k=>input[k]!==undefined) && releaseFaces!=='dynamic')
+    invalid('Contact controls require dynamic release')
+  const scope=previous?.scope ?? (input.scope===undefined ? 'paired' : input.scope)
+  if (scope!=='paired' && scope!=='all') return invalid('Expected paired or all scope')
+  const sweep=previous?.sweep ?? (input.sweep===undefined ? false : input.sweep)
+  if (typeof sweep!=='boolean' || (sweep && scope!=='all')) return invalid('Sweep requires all scope')
+  const friction=boundedNumber(input.friction,'friction',previous?.friction ?? 0,0,1)
   const restitution = boundedNumber(input.restitution,'restitution',previous?.restitution ?? 0,0,1)
   const speedMs = boundedNumber(input.speedMs, 'speedMs', previous?.speedMs ?? 50, 0, 60)
   const durationS = boundedNumber(input.durationS, 'durationS', 8e-5, 1e-7, 2e-4)
-  const maxStepS = profile === 'offline' ? 5e-7 : 2e-6
-  const maxSteps = profile === 'offline' ? 512 : 128
+  const ceiling = profile === 'offline' ? 5e-7 : 2e-6
+  const maxStepS = boundedNumber(input.maxStepS,'maxStepS',previous?.maxStepS ?? ceiling,1e-8,ceiling)
+  const maxSteps = sweep || maxStepS<ceiling ? 1024 : profile === 'offline' ? 512 : 128
+  if (durationS>maxSteps*maxStepS*(1+8*Number.EPSILON)) invalid('Tetra step budget exceeded')
   const law: SolidLaw = {
     pores: {...illustrativePorousRock(), volume: 1 / 12},
     skeleton: plasticMaterial({
@@ -90,7 +104,7 @@ export function evolveTetra(input:unknown,previous?:TetraCursor) {
     const startSteps=state.steps
     const initial = summarize(state, inspectTetra(state, laws))
     const dynamic = releaseFaces==='dynamic' ? advanceFracture(
-      {state,source:previous?.source ?? state.nodes.map((_,i)=>i)},laws,durationS,maxStepS,maxSteps,restitution) : undefined
+      {state,source:previous?.source ?? state.nodes.map((_,i)=>i)},laws,durationS,maxStepS,maxSteps,restitution,{scope,friction,sweep}) : undefined
     if (dynamic) state=dynamic.state
     // Ignore a rounding-scale remainder. Passing it to the constitutive model
     // can underflow an internal substep.
@@ -98,9 +112,11 @@ export function evolveTetra(input:unknown,previous?:TetraCursor) {
       if (state.steps >= maxSteps) invalid('Tetra step budget exceeded')
       state = stepTetra(state, laws, Math.min(maxStepS, durationS - state.timeS))
     }
-    const beforeRelease = summarize(state, inspectTetra(state, laws))
+    const diagnostics = inspectTetra(state,laws)
+    const beforeRelease = summarize(state, diagnostics)
     const released = releaseFaces===true ? releaseTetraFaces(state, laws) : null
-    const final = released?.released ? summarize(released.state, inspectTetra(released.state, laws)) : beforeRelease
+    const splitDiagnostics = released?.released ? inspectTetra(released.state,laws) : undefined
+    const final = splitDiagnostics && released ? summarize(released.state,splitDiagnostics) : beforeRelease
     const kineticElasticPlasticChangeJ = final.kineticJ + final.elasticJ + final.plasticJ - initial.kineticJ - initial.elasticJ - initial.plasticJ
     const material = {
       preset: 'illustrative-porous-rock',
@@ -108,13 +124,14 @@ export function evolveTetra(input:unknown,previous?:TetraCursor) {
       skeleton: {...law.skeleton, strengthLimit: null}, // Null denotes an unbounded strength cap.
       pores: law.pores,
     }
-    const cursor:TetraCursor|undefined=dynamic ? {state,source:dynamic.source,profile,loading,speedMs,restitution} : undefined
+    const cursor:TetraCursor|undefined=dynamic ? {state,source:dynamic.source,profile,loading,speedMs,restitution,friction,scope,sweep,maxStepS} : undefined
     const output = released?.state ?? state
     const result:AgentData = {tetra: {
       profile, model: 'Free 3D tetrahedral block with an initial axial velocity gradient',
       loading, speedMs, durationS, material,
       mesh: {sizeM: [1, 1, 1], bricks: [2, 1, 1], elements: state.elements.length, flawSeed: 0},
       integration: {steps: state.steps-startSteps, maxSteps, maxStepS},
+      ...(input.fragments===true && {fragments:tetraFragments(output,(splitDiagnostics ?? diagnostics).massesKg)}),
       ...(geometry && {geometry:{nodes:output.nodes,source:dynamic?.source ?? released?.source ?? state.nodes.map((_,i)=>i),
         cells:output.elements.map(e=>({nodes:e.nodes,failed:e.point.pores.failed}))}}),
       initial, final,

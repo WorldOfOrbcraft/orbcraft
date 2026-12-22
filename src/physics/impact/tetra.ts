@@ -167,11 +167,37 @@ export function releaseTetraFaces(input:TetraState,laws:readonly SolidLaw[]){
   return {state,source,released}
 }
 
+function copyForTetraStep(input:TetraState):TetraState {
+  const {nodes,elements}=input
+  // Keep clone semantics for extended states and for shared vectors that a
+  // kick or drift can change through more than one reference.
+  if(Object.keys(input).length!==4||Object.keys(nodes).length!==nodes.length||
+    Object.keys(elements).length!==elements.length)return structuredClone(input)
+  const vectors=new Set<V>()
+  for(const node of nodes){
+    const {positionM,velocityMs}=node
+    if(Object.keys(node).length!==2||Object.keys(positionM).length!==3||
+      Object.keys(velocityMs).length!==3||positionM===velocityMs||
+      vectors.has(positionM)||vectors.has(velocityMs))return structuredClone(input)
+    vectors.add(positionM).add(velocityMs)
+  }
+  for(const e of elements){
+    if(Object.keys(e).length!==4||Object.keys(e.nodes).length!==4||
+      vectors.has(e.point.normal))return structuredClone(input)
+  }
+  // The material update reads the old history and replaces it with fresh
+  // tensors and pore state. Copy only the parts that this step retains or mutates.
+  return {timeS:input.timeS,steps:input.steps,
+    nodes:nodes.map(q=>({positionM:[...q.positionM],velocityMs:[...q.velocityMs]})),
+    elements:elements.map(e=>({nodes:[...e.nodes],material:e.material,
+      referenceVolumeM3:e.referenceVolumeM3,point:e.point}))}
+}
+
 export function stepTetra(input:TetraState,laws:readonly SolidLaw[],maxStepS:number){
   const before=inspectTetra(input,laws)
   const dt=Math.min(before.stepS,maxStepS)
   if(!(maxStepS>0&&Number.isFinite(maxStepS)&&dt>0&&input.timeS+dt>input.timeS))throw RangeError('Invalid solid step')
-  const s=structuredClone(input)
+  const s=copyForTetraStep(input)
   const kick=(f:typeof before)=>s.nodes.forEach((q,i)=>add(q.velocityMs,f.forcesN[i],.5*dt/f.massesKg[i]))
   kick(before)
   const mid=s.nodes.map(q=>{const x:V=[...q.positionM];add(x,q.velocityMs,.5*dt);return x})

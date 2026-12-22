@@ -9,3 +9,5 @@
 {"op":"inspect","tetra":{"loading":"tension","speedMs":50}}
 {"op":"inspect","tetra":{"releaseFaces":"dynamic","durationS":0.000006,"speedMs":50,"restitution":0}}
 {"op":"inspect","tetra":{"from":"tetra-1","durationS":0.000074,"geometry":true}}
+{"op":"inspect","tetra":{"profile":"realtime","maxStepS":5e-7,"releaseFaces":"dynamic","friction":0.4,"scope":"all","sweep":true,"fragments":true,"durationS":0.000006}}
+{"op":"inspect","tetra":{"from":"tetra-3","durationS":0.000074,"fragments":true}}

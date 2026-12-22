@@ -145,7 +145,7 @@ export class ScienceSession {
         const contact = event!==undefined ? this.contact(from,event).impact : undefined
         if (cached && isDeepStrictEqual(cached.input,input)) return structuredClone(cached.result)
         if (resume && (!this.solid || this.solid.ref!==from)) return expired()
-        if (contact) fields(settings,['profile','durationS','releaseFaces','restitution','geometry'],'contact tetra')
+        if (contact) fields(settings,['profile','durationS','releaseFaces','restitution','geometry','fragments','friction','scope','sweep','maxStepS'],'contact tetra')
         const {evolveTetra}=await import('./tetra')
         const run=evolveTetra(contact ? {...settings,loading:'compression',speedMs:contact.normalSpeedMps} : settings,
           resume ? this.solid?.cursor : undefined)
