@@ -1,3 +1,5 @@
+import type {RawRows} from './rawRows'
+export type {RawRows} from './rawRows'
 // Derived from Homo shared/map.ts and Evo src/utils/mapProjection.ts.
 import {geoEqualEarth, geoMercator, geoOrthographic, geoEquirectangular, geoNaturalEarth1, type GeoProjection, type GeoRawProjection} from 'd3-geo'
 import {RAD, wrapLongitude} from './angles'
@@ -79,23 +81,6 @@ export interface InterruptedLayout {
   pseudocylindrical: boolean
   /** The raw projection's arithmetic row by row, bit for bit, where the library has it (`RawRows`). */
   rows?: () => RawRows
-}
-
-/**
- * A pseudocylindrical raw projection row by row (0.33), each value the same double as the raw projection's own calls.
- * Fields are written by `row` and `at`, so that the per-pixel calls take one division or product.
- */
-export interface RawRows {
-  /** Takes raw y for the inverse; `phi` becomes `raw.invert(x, y)[1]`, the same for every x. */
-  row(y: number): void
-  phi: number
-  /** `raw.invert(x, y)[0]` for the y given to `row`. */
-  lambda(x: number): number
-  /** Takes the latitude φ for the forward map; `y` becomes `raw(λ, φ)[1]`, the same for every λ. */
-  at(phi: number): void
-  y: number
-  /** `raw(λ, φ)[0]` for the φ given to `at`. */
-  x(lambda: number): number
 }
 
 // The core five are looked up in coreProjectionDefinitions on first use, and only what is registered beyond them is

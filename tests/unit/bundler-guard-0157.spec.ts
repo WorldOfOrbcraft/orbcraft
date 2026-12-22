@@ -38,7 +38,7 @@ function site() {
 import {createProjection} from '${entryFile('.')}'
 globalThis.legacy = legacy
 globalThis.first = createProjection('equal-earth', {longitude: 0, latitude: 0, zoom: 0}, {width: 800, height: 400})
-globalThis.maps = {mollweide: () => import('${entryFile('mollweide')}')}
+globalThis.maps = {'eckert-4': () => import('${entryFile('eckert-4')}')}
 globalThis.worker = new Worker(new URL('./worker.js', import.meta.url), {type: 'module'})
 `)
   return dir

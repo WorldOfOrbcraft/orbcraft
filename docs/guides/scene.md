@@ -94,7 +94,7 @@ const dispose = mountModules({scene, camera, renderer, beforeRender, invalidate}
 - 瓦片加载失败转给 `onError`。懒加载入口还会转发异步加载和挂载的失败，没有 `onError` 时写到 `console.error`。同步入口的挂载失败直接抛给调用方。卸载函数可重复调用。挂载之前就卸载，晚到的加载不会再挂上。
 - `mountMapLibre`、`mountCesium`、`mountOpenGlobus`、`mountITowns`、`mountThreeGlobe`、`mountProcedural` 都在被调用时才加载各自的引擎。只用一个后端时按子路径导入，不要经由汇总入口。
 
-对等依赖声明为可选，宿主按需安装。宿主缺少某个引擎时，调用对应挂载函数会在动态导入处拒绝，页面要准备回退。能导入入口并通过类型检查，不等于该引擎的集成已经能用。`tests/browser/package.spec.ts` 检查无引擎的宿主能构建并通过类型检查，`tests/unit/tiles-028-lifecycle.spec.ts` 检查挂载与卸载。MapLibre、Cesium、OpenGlobus、iTowns 和 three-globe 没有在本页对应的测试里跑过真实渲染。详情见[3D Tiles 挂载与缓存预算](../tiles-028.md)和[集成契约](../integration-contract.md)。
+对等依赖声明为可选，宿主按需安装。宿主缺少某个引擎时，调用对应挂载函数会在动态导入处拒绝，页面要准备回退。能导入入口并通过类型检查，不等于该引擎的集成已经能用。`tests/browser/package.spec.ts` 检查无引擎的宿主能构建并通过类型检查，`tests/unit/tiles-028-lifecycle.spec.ts` 检查挂载与卸载。MapLibre、Cesium 和 OpenGlobus 没有在本页对应的测试里跑过真实渲染。详情见[3D Tiles 挂载与缓存预算](../tiles-028.md)和[集成契约](../integration-contract.md)。
 
 ## 检查 GPU 开销
 
@@ -316,7 +316,7 @@ const dispose = mountModules({scene, camera, renderer, beforeRender, invalidate}
 
 ### `@dajiaohuang/orbcraft/integrations/procedural`
 
-挂载程序化表面。可见矢量需另加到宿主 Three 场景。
+旧入口现使用内置 Canvas 2D 表面。可见矢量需由宿主叠加。
 
 `mountProcedural(container: HTMLElement, _planet: Planet, view: Camera, seed?: number, quality?: QualityOptions): Promise<ExternalBackend>`
 
@@ -324,11 +324,31 @@ const dispose = mountModules({scene, camera, renderer, beforeRender, invalidate}
 
 `mountProcedural`
 
+<a id="integrations-procedural-native"></a>
+
+### `@dajiaohuang/orbcraft/integrations/procedural-native`
+
+`mountNativeProcedural(container, planet, view, seed?, quality?)` 生成带种子的地形、坡面光照和静态大气。相同种子可以复现地貌。球体轮廓不随地势改变。需要外部材质编辑与烘焙时使用 `./procedural`。
+
+**运行时**
+
+`mountNativeProcedural`
+
+<a id="integrations-three-globe-orbcraft"></a>
+
+### `@dajiaohuang/orbcraft/integrations/three-globe-orbcraft`
+
+`mountOrbcraftGlobe(container, view, quality?)` 绘制点、线和多边形。已有 Three.js 场景可自行创建球体并更新图层。调用方负责释放自行创建的球体。旧引擎的动画、过渡和纹理样式不会自动迁移。
+
+**运行时**
+
+`createOrbcraftGlobe`、`mountOrbcraftGlobe`、`setOrbcraftGlobeVectors`
+
 <a id="integrations-three-globe"></a>
 
 ### `@dajiaohuang/orbcraft/integrations/three-globe`
 
-挂载 three-globe。页面隐藏和卸载时检查动画循环与 WebGL 资源。
+兼容旧入口，内部调用 Orbcraft 的 PlanetObject，只需安装 Three.js。页面隐藏和卸载时检查动画循环与 WebGL 资源。
 
 `mountThreeGlobe(container: HTMLElement, view: Camera, quality?: QualityOptions): Promise<ExternalBackend>`
 

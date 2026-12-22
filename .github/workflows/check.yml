@@ -11,7 +11,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
-      - run: bun update --latest --no-save
+      - run: bun run deps:full
       - run: bun run check
       - run: bun run --bun playwright install --with-deps chromium --only-shell
       - run: bun run test

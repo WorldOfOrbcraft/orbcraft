@@ -1048,10 +1048,18 @@
     "./three/universe": {
       "types": "./dist/types/three/universe.d.ts",
       "import": "./dist/three-universe.js"
+    },
+    "./integrations/procedural-native": {
+      "types": "./dist/types/integrations/procedural-native.d.ts",
+      "import": "./dist/integration-procedural-native.js"
+    },
+    "./integrations/three-globe-orbcraft": {
+      "types": "./dist/types/integrations/three-globe-orbcraft.d.ts",
+      "import": "./dist/integration-three-globe-orbcraft.js"
     }
   },
   "scripts": {
-    "deps:latest": "bun update --latest --no-save && cargo update --manifest-path native/cuda/Cargo.toml && cargo update --manifest-path native/wgpu/Cargo.toml && cargo update --manifest-path native/graph/Cargo.toml && bun run build:graph && go -C scripts/solar-inventory get golang.org/x/text@latest && go -C scripts/solar-inventory mod tidy",
+    "deps:latest": "bun run deps:full && cargo update --manifest-path native/cuda/Cargo.toml && cargo update --manifest-path native/wgpu/Cargo.toml && cargo update --manifest-path native/graph/Cargo.toml && bun run build:graph && go -C scripts/solar-inventory get golang.org/x/text@latest && go -C scripts/solar-inventory mod tidy",
     "perf": "bun run build:lib && bun tools/perf/library.ts",
     "perf:check": "bun tools/perf/library.ts --baseline artifacts/perf/baseline.jsonl",
     "perf:sites": "bun tools/perf/site.ts",
@@ -1077,42 +1085,50 @@
     "compat": "bun run build:runtime && bun scripts/itowns-compat.mjs",
     "dev": "bun run build:runtime && bun scripts/assets.mjs && bun run --bun vite --config vite.demo.config.ts --host 127.0.0.1",
     "build:lib": "bun native/build.ts check && bun native/build-graph.ts check && bun run --bun vite build && bun run --bun tsc -p tsconfig.lib.json && bun scripts/package-types.ts && bun run build:runtime && bun scripts/build-standalone.ts",
-    "build": "bun run build:lib && bun run pack:agent && bun scripts/build-showcase.ts",
-    "build:standalone": "bun run build && bun scripts/copy-packs.ts"
+    "build": "bun run build:lib && bun run build:core && bun run pack:agent && bun scripts/build-showcase.ts",
+    "build:standalone": "bun run build && bun scripts/copy-packs.ts",
+    "deps:engines": "bun add --dev --no-save cesium@latest itowns@latest @openglobus/og@latest maplibre-gl@latest procedural-planets@latest",
+    "deps:full": "bun update --latest --no-save && bun run deps:engines",
+    "build:core": "bun scripts/build-core.ts"
   },
   "dependencies": {
     "@types/d3-geo": "latest",
     "@types/geojson": "latest",
     "d3-geo": "latest",
-    "d3-geo-projection": "latest",
-    "diff": "latest",
     "earcut": "latest"
   },
   "peerDependencies": {
+    "3d-tiles-renderer": "*",
     "@openglobus/og": "*",
     "@types/three": "*",
-    "3d-tiles-renderer": "*",
     "cesium": "*",
+    "d3-geo-projection": "*",
+    "diff": "*",
     "geotiff": "*",
     "itowns": "*",
     "maplibre-gl": "*",
     "pmtiles": "*",
     "procedural-planets": "*",
     "react": "*",
-    "three": "*",
-    "three-globe": "*"
+    "three": "*"
   },
   "peerDependenciesMeta": {
+    "3d-tiles-renderer": {
+      "optional": true
+    },
     "@openglobus/og": {
       "optional": true
     },
     "@types/three": {
       "optional": true
     },
-    "3d-tiles-renderer": {
+    "cesium": {
       "optional": true
     },
-    "cesium": {
+    "d3-geo-projection": {
+      "optional": true
+    },
+    "diff": {
       "optional": true
     },
     "geotiff": {
@@ -1135,16 +1151,12 @@
     },
     "three": {
       "optional": true
-    },
-    "three-globe": {
-      "optional": true
     }
   },
   "devDependencies": {
     "3d-tiles-renderer": "latest",
     "@mapbox/martini": "latest",
     "@mapbox/vector-tile": "latest",
-    "@openglobus/og": "latest",
     "@playwright/test": "latest",
     "@types/bun": "latest",
     "@types/node": "latest",
@@ -1152,18 +1164,15 @@
     "@types/react-dom": "latest",
     "@types/three": "latest",
     "@vitejs/plugin-react": "latest",
-    "cesium": "latest",
+    "d3-geo-projection": "latest",
+    "diff": "latest",
     "geotiff": "latest",
-    "itowns": "latest",
-    "maplibre-gl": "latest",
     "pbf": "latest",
     "pmtiles": "latest",
-    "procedural-planets": "latest",
     "react": "latest",
     "react-dom": "latest",
     "rollup": "latest",
     "three": "latest",
-    "three-globe": "latest",
     "topojson-client": "latest",
     "typescript": "latest",
     "vite": "latest"

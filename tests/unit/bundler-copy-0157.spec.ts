@@ -124,7 +124,7 @@ describe('copied code is named and joined as a minifier would (#63)', () => {
 const app = `import {createProjection} from '${entryFile('.')}'
 export const first = createProjection('equal-earth', {longitude: 0, latitude: 0, zoom: 0}, {width: 800, height: 400})
 globalThis.orbcraftMaps = {
-  mollweide: () => import('${entryFile('mollweide')}'),
+  'eckert-4': () => import('${entryFile('eckert-4')}'),
   robinson: () => import('${entryFile('robinson')}'),
   aitoff: () => import('${entryFile('aitoff')}'),
 }

@@ -7,33 +7,14 @@
 // inverse of `/terrain` takes it for the interrupted maps built on these (`InterruptedLayout.rows`).
 //
 // Since 0.18.0 (docs/proj-0180.md).
-import type {GeoRawProjection} from 'd3-geo'
-import type {RawRows} from '../core/projection'
+import type {RawRows} from '../core/rawRows'
 
 const PI = 3.141592653589793, HALF_PI = 1.5707963267948966, EPSILON = 1e-6
 /** d3-geo-projection's sinuMollweidePhi and sinuMollweideY: where Goode's homolosine changes from the sinusoidal map to Mollweide's. */
 const SINU_MOLLWEIDE_PHI = 0.7109889596207567, SINU_MOLLWEIDE_Y = 0.0528035274542
 
-/** A raw projection with its inverse and its row-by-row arithmetic. */
-export type RowedRaw = GeoRawProjection & {rows: () => RawRows}
-
-/** d3-geo-projection's sinusoidal raw projection (sinusoidal.js), with its inverse. */
-export function sinusoidalRaw(): RowedRaw {
-  const raw = ((lambda: number, phi: number) => [lambda * Math.cos(phi), phi]) as RowedRaw
-  raw.invert = (x: number, y: number) => [x / Math.cos(y), y]
-  raw.rows = () => {
-    let inverse = 1, forward = 1
-    const rows: RawRows = {
-      phi: 0, y: 0,
-      row(y) { rows.phi = y; inverse = Math.cos(y) },
-      lambda: x => x / inverse,
-      at(phi) { rows.y = phi; forward = Math.cos(phi) },
-      x: lambda => lambda * forward,
-    }
-    return rows
-  }
-  return raw
-}
+import {sinusoidalRaw, type RowedRaw} from './sinusoidalRaw'
+export {sinusoidalRaw, type RowedRaw}
 
 /** d3-geo-projection's mollweideBromleyTheta(cp, φ): θ of the forward map, by Newton's method. */
 function bromleyTheta(cp: number, phi: number) {

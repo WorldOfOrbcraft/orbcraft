@@ -115,11 +115,11 @@ describe('/projections/<id> loaded on demand', () => {
   // Solar: every first use of a map of the catalogue took 2 requests (535 B of definitions shared by all, 421 B by the
   // azimuthal ones).
   for (const bundler of ['vite', 'rollup']) test(`${bundler}: a map of d3-geo is one chunk; one of d3-geo-projection takes shared projection helpers beside it`, async () => {
-    const ids = ['azimuthal-equal-area', 'azimuthal-equidistant', 'stereographic', 'gnomonic', 'conic-conformal', 'transverse-mercator', 'mollweide', 'robinson']
+    const ids = ['azimuthal-equal-area', 'azimuthal-equidistant', 'stereographic', 'gnomonic', 'conic-conformal', 'transverse-mercator', 'mollweide', 'sinusoidal', 'eckert-4', 'robinson']
     const loads = ids.map(id => `  '${id}': () => import('${byId(id)}'),`).join('\n')
     const built = await page({'main.js': `${map}const loads = {\n${loads}\n}\nglobalThis.use = id => loads[id]().then(m => m.register())\n`}, [splitModules()], bundler)
-    for (const id of ids.slice(0, 6)) expect([id, built.lazy[id].requests]).toEqual([id, 1])
-    for (const id of ids.slice(6)) {
+    for (const id of ids.slice(0, 8)) expect([id, built.lazy[id].requests]).toEqual([id, 1])
+    for (const id of ids.slice(8)) {
       expect([id, built.lazy[id].requests]).toEqual([id, 2])
       const other = built.lazy[id].chunks.find(chunk => !chunk.facadeModuleId?.endsWith(id + '.js'))
       const parts = Object.keys(other!.modules)

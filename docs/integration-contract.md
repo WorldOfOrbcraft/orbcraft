@@ -37,8 +37,11 @@
 | integrations/cesium | `cesium@latest` |
 | integrations/openglobus | `@openglobus/og@latest` |
 | integrations/tiles | `three@latest`、`3d-tiles-renderer@latest` |
-| integrations/three-globe | `three@latest`、`three-globe@latest` |
-| procedural、integrations/procedural | `three@latest`、`procedural-planets@latest` |
+| integrations/three-globe、integrations/three-globe-orbcraft | `three@latest`，使用内置 PlanetObject |
+| integrations/procedural、integrations/procedural-native | 浏览器 Canvas 2D，无额外包 |
+| projections 完整目录与依赖扩展公式的单项投影 | `d3-geo-projection@latest`，单独使用 Mollweide 和正弦投影无需安装 |
+| orbcraft-compat | 仅命中历史补丁时需要 `diff@latest` |
+| procedural 高级编辑和烘焙 | `three@latest`、`procedural-planets@latest` |
 
 Three.js 和类型包一起更新。没有引用三维入口的宿主可以不安装它们。
 

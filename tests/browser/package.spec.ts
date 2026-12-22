@@ -42,7 +42,7 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
     // The style sheets (0.27.0): `./styles/*` maps to `dist/styles/*`, which `sideEffects: ["*.css"]` keeps when a site imports them.
     expect(pkg.exports['./styles/*']).toBe('./dist/styles/*')
     for (const file of ['tokens', 'base', 'components', 'themes/parchment', 'themes/dark-scientific', 'themes/dark-terrain', 'themes/star-chart', 'themes/print']) await access(join(packageDir, 'dist/styles', file + '.css'))
-    for (const dep of ['react', 'three', 'itowns', '3d-tiles-renderer', 'geotiff']) {
+    for (const dep of ['react', 'three', 'itowns', '3d-tiles-renderer', 'geotiff', 'd3-geo-projection', 'diff', 'three-globe', 'procedural-planets']) {
       await assert.rejects(access(join(root, 'node_modules', dep)), {code: 'ENOENT'})
     }
     // Every entry is imported below in Node and Bun, each once the host has the peers it needs; a new
@@ -74,7 +74,7 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
       'production/capture', 'simulation/orbitalTools', 'simulation/orbitalPatterns', 'simulation/collisions', 'simulation/forces', 'content/hexAssembly', 'editor/history', 'gpu/eclipse-map', 'gpu/planet-discs', 'gpu/realism', 'gpu/surface-tiles', 'view/navigation', 'geodesy/gravity', 'simulation/force-overlay',
       'integrations', 'data/geotiff', 'simulation/solvers', 'terrain/shade', 'graph', 'graph/kernel', 'native', 'simulation/worker', 'terrain/grid', 'terrain/value-noise', 'terrain/fast-inverse', 'terrain/martini', 'view', 'view/interact', 'overlays/pick', 'overlays/cloud', 'themes', 'content/hex', 'canvas', 'terrain', 'overlays', 'adapters', 'editor', 'simulation', 'physics', 'physics/tide', 'physics/radiative-cooling', 'physics/shock-plume', 'physics/relativity', 'physics/entry', 'physics/blast', 'physics/crater', 'physics/ejecta', 'physics/thermal-evolution', 'physics/tidal-heating', 'physics/impact-ocean', 'physics/seismic', 'physics/aerosols', 'physics/energy-balance', 'worlds', 'editor/check',
       'content', 'content/seeds', 'content/days', 'content/frames', 'content/antimeridian', 'content/nearest', 'content/transform', 'content/repair', 'content/union', 'content/model', 'content/placing', 'content/evidence-chunks', 'content/levels', 'content/sphere-surface', 'perf', 'perf/steps', 'data', 'data/bytes', 'data/bytes/standalone', 'data/cache', 'data/persistent', 'data/stream', 'data/xyz', 'data/pmtiles', 'data/mvt', 'data/topojson', 'data/terrain-tiles', 'data/points', 'data/verified', 'data/concurrency', 'data/shards', 'data/shapefile', 'data/contours', 'geometry/planar', 'geometry/simplify', 'content/search-facets', 'content/search-index', 'content/seed-distance',
-      'render/worker', 'raster', 'raster/worker', 'server', 'projections', 'projections/*', 'projections/catalog', 'geodesy', 'geodesy/triaxial', 'geodesy/locate', 'geodesy/bodies', 'geodesy/obliquity', 'guides', 'labels', 'bundler', 'site', 'raster/regions', 'packs/stage-atlas', 'packs/bundle-notices',
+      'render/worker', 'raster', 'raster/worker', 'server', 'integrations/procedural-native', 'geodesy', 'geodesy/triaxial', 'geodesy/locate', 'geodesy/bodies', 'geodesy/obliquity', 'guides', 'labels', 'bundler', 'site', 'raster/regions', 'packs/stage-atlas', 'packs/bundle-notices',
       // 0.49 (docs/guides/projection-tools.md).
       'projections/row-inverse', 'geodesy/auxiliary', 'geodesy/rhumb', 'geodesy/transverse-mercator', 'geodesy/datum', 'overlays/distortion',
       // 0.50 sites-needs (docs/guides/solar-orbits.md, docs/guides/terrain-data.md).
@@ -95,7 +95,8 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
       'integrations/engines', 'integrations/maplibre', 'integrations/cesium', 'integrations/openglobus', 'integrations/itowns', 'integrations/procedural', 'integrations/three-globe',
       'agent', 'production', 'production/node', 'production/gpu', 'production/formats', 'production/worker', 'production/cuda',
       'production/run', 'production/sequence', 'production/poster', 'production/print', 'production/snapshot', 'production/gltf-displacement', 'production/recipe-video']
-    const withThree = ['three/planet', 'three/stellar', 'three/geometry', 'three/atmosphere', 'three/universe']
+    const extended = ['projections', 'projections/*', 'projections/catalog']
+    const withThree = ['integrations/three-globe-orbcraft', 'three/planet', 'three/stellar', 'three/geometry', 'three/atmosphere', 'three/universe']
     const withReact = ['react', 'react/hooks', 'react/content', 'react/model', 'react/popup', 'react/ui', 'react/editor', 'react/camera', 'react/shell', 'react/map-ui', 'react/graph', 'three', 'three/react', 'procedural', 'react/a11y']
     const withTiles = ['integrations/tiles']
     // Vite resolves even lazy chunks before tree shaking. A bare host must be able to use
@@ -112,7 +113,7 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
     const bareFiles = await readdir(join(root, 'dist-bare'), {recursive: true})
     expect(bareFiles.filter(name => /compute\.worker|terrain\.worker|hillshadeBinary/.test(name))).toEqual([])
     expect(Object.keys(pkg.exports).filter(name => name !== '.' && name !== './styles/*').map(name => name.slice(2)).sort())
-      .toEqual([...bare, ...withThree, ...withReact, ...withTiles].sort())
+      .toEqual([...bare, ...extended, ...withThree, ...withReact, ...withTiles].sort())
     const importSubpaths = (runtime: string, paths: string[]) => execFileSync(runtime === 'bun' ? process.execPath : runtime, ['-e',
       "for (const path of process.argv.slice(1)) await import('@dajiaohuang/orbcraft/' + path)", ...paths], {cwd: root})
     for (const runtime of ['node', 'bun']) {
@@ -218,10 +219,44 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
     ].join('\n'))
     execFileSync(process.execPath, [join(process.cwd(), 'node_modules/typescript/bin/tsc'),
       '--module', 'nodenext', '--target', 'es2022', '--strict', '--noEmit', 'consumer.mts'], {cwd: root, stdio: 'inherit'})
+    for (const runtime of ['node', 'bun']) importSubpaths(runtime, ['projections/mollweide', 'projections/sinusoidal'])
+    host.dependencies['d3-geo-projection'] = 'latest'
+    await install()
+    for (const runtime of ['node', 'bun']) importSubpaths(runtime, extended.flatMap(path => path.includes('*') ? ids.map(id => path.replace('*', id)) : [path]))
     host.dependencies.three = 'latest'
     await install()
     await assert.rejects(access(join(root, 'node_modules/react')), {code: 'ENOENT'})
     for (const runtime of ['node', 'bun']) importSubpaths(runtime, withThree)
+    // Resolve both original adapter names in a host without React or either legacy globe engine.
+    await writeFile(join(root, 'index.html'), '<div style="width:256px;height:192px"></div><script type="module" src="/native.js"></script>')
+    await writeFile(join(root, 'native.js'), `
+      import {mountProcedural} from '@dajiaohuang/orbcraft/integrations/procedural'
+      import {mountThreeGlobe} from '@dajiaohuang/orbcraft/integrations/three-globe'
+      const host = document.querySelector('div')
+      const camera = {longitude: 25, latitude: 8, zoom: 2}
+      const planet = {id: 'example', name: 'Example', radiusM: 6000000, coordinates: 'body-fixed-east-north-degrees'}
+      for (const mount of [() => mountProcedural(host, planet, camera), () => mountThreeGlobe(host, camera)]) {
+        const backend = await mount()
+        backend.setCamera({...camera, longitude: 45})
+        backend.setVectors([])
+        await new Promise(resolve => requestAnimationFrame(() => {
+          const canvas = host.querySelector('canvas')
+          const sample = document.createElement('canvas').getContext('2d')
+          sample.drawImage(canvas, 0, 0, 1, 1)
+          resolve(sample.getImageData(0, 0, 1, 1).data)
+        })).then(rgba => { if (!rgba[3] || !rgba.slice(0,3).some(Boolean)) throw Error('blank globe') })
+        backend.dispose()
+        if (host.querySelector('canvas')) throw Error('globe not released')
+      }
+      document.title = 'native globes ready'
+    `)
+    const nativeConfig: import('vite').InlineConfig = {root, configFile: false, logLevel: 'error', build: {target: 'esnext', outDir: 'native-dist'}}
+    await build(nativeConfig)
+    const nativeServer = await preview({...nativeConfig, preview: {host: '127.0.0.1', port: await freePort()}})
+    try {
+      await page.goto(nativeServer.resolvedUrls!.local[0])
+      await expect(page).toHaveTitle('native globes ready')
+    } finally {await nativeServer.close()}
     Object.assign(host.dependencies, {react: 'latest', geotiff: 'latest', 'procedural-planets': 'latest'})
     await install()
     for (const runtime of ['node', 'bun']) importSubpaths(runtime, withReact)

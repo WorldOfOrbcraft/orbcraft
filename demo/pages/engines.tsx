@@ -22,8 +22,8 @@ export function EnginesPage() {
           <option value="openglobus">OpenGlobus · 自定义球体</option>
           <option value="itowns">iTowns · 地球球面</option>
           <option value="itowns-planar">iTowns · 区域平面</option>
-          <option value="three-globe">three-globe · 点线面</option>
-          <option value="procedural">ProceduralPlanets · 程序星球</option>
+          <option value="three-globe">Orbcraft Globe · 点线面</option>
+          <option value="procedural">Orbcraft Canvas · 程序星球</option>
         </select>
         <select id="quality" aria-label="引擎画质" defaultValue="balanced">
           <option value="performance">性能优先</option>

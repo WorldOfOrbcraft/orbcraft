@@ -20,9 +20,23 @@ rtk proxy node artifacts/agent/scripts/agent.mjs batch docs/examples/agent-sessi
 
 ## 从源码开发
 
-1. 在仓库根目录运行 `bun update --latest --no-save`，再运行 `bun run build:lib`。开发服务器使用 `bun run dev`。
+1. 在仓库根目录运行 `bun run deps:full`，再运行 `bun run build:lib`。开发服务器使用 `bun run dev`。
 2. 手写脚本、测试和工具使用 TypeScript。Node 命令和静态页面模块在 `runtime/` 下维护，`bun run build:runtime` 会按目录结构生成 `scripts/` 和 `public/packs/` 中的 JavaScript。修改这些入口后重新构建，生成文件无需提交。
 3. `bun run check` 严格检查库、示例、构建脚本、运行时入口、全部工具和测试。`tsconfig.tests.json` 包含单测、类型用例和测试夹具，`tsconfig.browser.json` 另行检查浏览器环境。运行 `bun run test:unit` 前先构建库，或用 `bun run test` 一次完成构建和测试。
+
+## 精简安装与独立核心
+
+仅使用物理、轨道、地形算法和原始投影时，在源码目录运行 `bun update --latest --no-save`，再运行 `bun run build:core`。在应用目录用 `bun add /path/to/artifacts/orbcraft-core.tgz` 安装生成的独立包。它没有第三方运行时依赖，入口清单见生成的 `artifacts/core/package.json`。
+
+```ts
+import {executionProfile, wrapLongitude} from '@dajiaohuang/orbcraft-core'
+import {mollweideRaw} from '@dajiaohuang/orbcraft-core/projections/raw'
+
+const profile = executionProfile('offline')
+const xy = mollweideRaw()(wrapLongitude(190) * Math.PI / 180, 0)
+```
+
+原始投影以弧度为输入，输出无量纲平面坐标。完整地图、交互和浏览器适配器使用主包。需要完整类型检查、示例、打包或全量测试时运行 `bun run deps:full`。已有精简开发环境也可只运行 `bun run deps:engines` 补装外部引擎。
 
 ## 安装 0.50.0
 
@@ -136,7 +150,7 @@ console.log(project([0, 0]), project([180, 0]))
 使用最新版 Bun。完整发布包测试还需要 Node 24、Chromium 和 npm registry 访问。
 
 ```sh
-bun update --latest --no-save
+bun run deps:full
 bun run check
 bun run dev
 ```
