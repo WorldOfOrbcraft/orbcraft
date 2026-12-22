@@ -3,7 +3,7 @@
 import {readFileSync, readdirSync, writeFileSync} from 'node:fs'
 import {resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
-import {API} from 'typescript/unstable/sync'
+import {API} from 'typescript/sync'
 
 const read = (file: string) => readFileSync(file, 'utf8')
 type Entry = {types: string; import: string}
@@ -73,7 +73,7 @@ try {
     }
   }
 
-  const snapshot = api.updateSnapshot({openProjects: [resolve('tsconfig.guides.json')]})
+  const snapshot = api.createSnapshot({openProjects: [resolve('tsconfig.guides.json')]})
   const {program, checker} = snapshot.getProjects()[0]
   for (const [key, entry] of Object.entries(pkg.exports)) {
     if (typeof entry === 'string' || key.includes('*')) continue

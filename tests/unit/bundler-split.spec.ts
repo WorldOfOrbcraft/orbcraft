@@ -32,11 +32,12 @@ const resolver = {name: 'resolve', resolveId(source: string, importer: string | 
 
 describe('splitModule', () => {
   const file = (name: string) => readFileSync(Bun.resolveSync(name, root), 'utf8')
-  test('the default takes the published files of d3-geo and d3-array, and nothing else', () => {
+  test('the default takes the three published D3 bundles, and nothing else', () => {
+    expect(DEFAULT_SPLIT_MODULES.test('/a/node_modules/d3-geo-projection/dist/d3-geo-projection.mjs')).toBe(true)
     expect(['/a/node_modules/d3-geo/dist/d3-geo.mjs', 'C:\\a\\node_modules\\d3-array\\dist\\d3-array.mjs'].map(id => DEFAULT_SPLIT_MODULES.test(id))).toEqual([true, true])
     expect(['/a/node_modules/d3-geo/dist/d3-geo.js', '/a/node_modules/d3-geo-projection/src/index.js', '/a/node_modules/d3-geo/dist/d3-geo.mjs?x', '/a/d3-geo.mjs'].some(id => DEFAULT_SPLIT_MODULES.test(id))).toBe(false)
   })
-  for (const name of ['d3-geo', 'd3-array']) test(`${name} splits into parts, and its facade exports what it did`, () => {
+  for (const name of ['d3-geo', 'd3-array', 'd3-geo-projection']) test(`${name} splits into parts, and its facade exports what it did`, () => {
     const code = file(name), split = splitModule(code, {...parseAst(code)}, (index: number) => `part${index}`)
     expect(split!.parts.size).toBeGreaterThan(100)
     const names = (text: string) => [...text.matchAll(/export \{([^}]*)\}/g)].flatMap(match => match[1].split(',').map(item => item.trim().split(/\s+as\s+/).pop()))

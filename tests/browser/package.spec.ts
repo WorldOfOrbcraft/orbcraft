@@ -16,7 +16,7 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
     bun(process.cwd(), 'pm', 'pack', ...(process.env.ORBCRAFT_TEST_PREPACK ? [] : ['--ignore-scripts']), '--destination', root)
     const archives = (await readdir(root)).filter(name => name.endsWith('.tgz'))
     assert.equal(archives.length, 1)
-    const host: {private: boolean; type: string; dependencies: Record<string, string>; overrides?: Record<string, string>} = {private: true, type: 'module', dependencies: {'@dajiaohuang/orbcraft': 'file:./' + archives[0]}}
+    const host: {private: boolean; type: string; dependencies: Record<string, string>} = {private: true, type: 'module', dependencies: {'@dajiaohuang/orbcraft': 'file:./' + archives[0]}}
     const install = async () => {
       await writeFile(join(root, 'package.json'), JSON.stringify(host))
       bun(root, 'install')
@@ -218,25 +218,26 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
     ].join('\n'))
     execFileSync(process.execPath, [join(process.cwd(), 'node_modules/typescript/bin/tsc'),
       '--module', 'nodenext', '--target', 'es2022', '--strict', '--noEmit', 'consumer.mts'], {cwd: root, stdio: 'inherit'})
-    host.dependencies.three = '0.184.0'
+    host.dependencies.three = 'latest'
     await install()
     await assert.rejects(access(join(root, 'node_modules/react')), {code: 'ENOENT'})
     for (const runtime of ['node', 'bun']) importSubpaths(runtime, withThree)
-    Object.assign(host.dependencies, {react: '19.3.1', geotiff: '3.0.5', 'procedural-planets': '0.5.1'})
+    Object.assign(host.dependencies, {react: 'latest', geotiff: 'latest', 'procedural-planets': 'latest'})
     await install()
     for (const runtime of ['node', 'bun']) importSubpaths(runtime, withReact)
-    host.dependencies.itowns = '2.46.0'
-    host.dependencies['3d-tiles-renderer'] = '0.5.4'
-    // iTowns asks for a range of its geographic package; the patch is for this version.
-    host.overrides = {three: '0.184.0', '@itowns/geographic': '2.46.0'}
+    host.dependencies.itowns = 'latest'
+    host.dependencies['3d-tiles-renderer'] = 'latest'
     await install()
     execFileSync(process.execPath, [join(root, 'node_modules/@dajiaohuang/orbcraft/scripts/itowns-compat.mjs'), 'itowns'], {cwd: root})
     for (const runtime of ['node', 'bun']) importSubpaths(runtime, withTiles)
     await writeFile(join(root, 'index.html'), '<div id="host" style="width:600px;height:400px"></div><script type="module" src="/main.js"></script>')
     await writeFile(join(root, 'main.js'), `
+      import {Object3D} from 'three'
       import {mountITowns} from '@dajiaohuang/orbcraft/integrations/itowns'
+      const up = Object3D.DEFAULT_UP.clone()
       const host = document.querySelector('#host')
       const view = await mountITowns(host, {longitude: 0, latitude: 0, zoom: 2}, true)
+      if (!Object3D.DEFAULT_UP.equals(up)) throw Error('iTowns changed the host up vector')
       view.setCamera({longitude: 10, latitude: 20, zoom: 3})
       view.setVectors([])
       document.title = host.querySelector('canvas') ? 'mounted' : 'missing canvas'

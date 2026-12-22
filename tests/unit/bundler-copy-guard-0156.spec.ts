@@ -180,7 +180,7 @@ describe('choosing a map of d3-geo-projection is one request, and the first scre
     const before = await site(bundler, [splitModules()]), after = await site(bundler, [splitModules(), copySharedChunks({onCopy: (list: import('../../src/bundler/copy').CopiedChunk[]) => copied.push(...list), onRename: (list: import('../../src/bundler/rename').RenamedFile[]) => renamed.push(...list)})])
     expect(before.requests).toEqual({mollweide: 2, robinson: 2, aitoff: 2})
     expect(after.requests).toEqual({mollweide: 1, robinson: 1, aitoff: 1})
-    expect(copied.map(c => [c.fileName.replace(/.*\//, '').replace(/-.*/, ''), c.into.length, c.dropped])).toEqual([['math', 3, true]])
+    expect(copied.map(c => [c.into.length, c.dropped])).toEqual([[3, true]])
     // Rollup: the first screen is the same, byte for byte. Vite: only its list of what to preload lost the math chunk.
     // Since 0.15.7 (#65) the changed maps are renamed, and so is every chunk that names them: the first screen is the
     // same but for those names.

@@ -100,8 +100,10 @@ describe('a d3 chunk over the default is copied by one plugin with a limit per c
       // Chunks of d3 over 1,024 characters are copied now, and only those besides what the default copied.
       const extra = told.filter(chunk => chunk.bytes > DEFAULT_COPY_MAX_BYTES && chunk.moduleIds.every(isD3) && chunk.bytes <= 4096)
       expect(extra.length).toBeGreaterThan(0)
-      const before = new Set(base.copied.map(c => c.fileName.replace(/-[\w-]{8}\.js$/, '')))
-      const added = wide.copied.filter(c => !before.has(c.fileName.replace(/-[\w-]{8}\.js$/, '')))
+      // Split parts of a single D3 bundle share the same basename. Keep the hash
+      // to identify each candidate within the wide build.
+      const largeD3 = new Set(extra.map(chunk => chunk.fileName))
+      const added = wide.copied.filter(c => largeD3.has(c.fileName))
       expect(added.length).toBeGreaterThan(0)
       for (const chunk of told.filter(chunk => chunk.bytes > DEFAULT_COPY_MAX_BYTES && !chunk.moduleIds.every(isD3))) expect(wide.copied.map(c => c.fileName)).not.toContain(chunk.fileName)
       expect(Object.keys(wide.out).filter(name => name.endsWith('.js')).length).toBeLessThan(Object.keys(base.out).filter(name => name.endsWith('.js')).length)

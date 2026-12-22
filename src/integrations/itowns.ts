@@ -3,11 +3,15 @@ import type {Camera} from '../core/types'
 import type {ExternalBackend} from './backend'
 import {resolveQuality, type QualityOptions} from '../core/quality'
 export async function mountITowns(container: HTMLElement, camera: Camera, planar = false, quality?: QualityOptions): Promise<ExternalBackend> {
-  const [I, THREE, {PlanetObject}] = await Promise.all([import('itowns'), import('three'), import('../three/PlanetObject')])
+  const [THREE, {PlanetObject}] = await Promise.all([import('three'), import('../three/PlanetObject')])
   const previousUp = THREE.Object3D.DEFAULT_UP.clone()
+  // Both module evaluation and view construction can change the shared up vector.
+  const restoreUp = () => { THREE.Object3D.DEFAULT_UP.copy(previousUp) }
+  const I = await import('itowns').finally(restoreUp)
   const placement = (view: Camera) => ({coord: new I.Coordinates('EPSG:4326', view.longitude, view.latitude), range: 6378137 * 4 / 2 ** (view.zoom - 1), tilt: 89.5})
-  const view = planar ? new I.PlanarView(container as HTMLDivElement, new I.Extent('EPSG:3857', -20037508, 20037508, -20037508, 20037508)) : new I.GlobeView(container as HTMLDivElement, placement(camera))
-  THREE.Object3D.DEFAULT_UP.copy(previousUp)
+  const createView = () => planar ? new I.PlanarView(container as HTMLDivElement, new I.Extent('EPSG:3857', -20037508, 20037508, -20037508, 20037508)) : new I.GlobeView(container as HTMLDivElement, placement(camera))
+  let view: ReturnType<typeof createView>
+  try { view = createView() } finally { restoreUp() }
   const q = resolveQuality(quality); view.renderer.setPixelRatio(Math.min(devicePixelRatio, q.pixelRatio)); view.renderer.setSize(container.clientWidth, container.clientHeight, false)
   const features = new PlanetObject({id: 'earth', name: 'Earth', radiusM: 6378137, coordinates: 'body-fixed-east-north-degrees'})
   features.setQuality(quality)

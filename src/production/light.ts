@@ -72,9 +72,9 @@ const u = (v: number) => `${v >>> 0}u`
  * `vec3 orbcraftSpace(vec2 p, vec3 viewport, uint seed)` (p in pixels from the top left, viewport = width, height,
  * planet radius; channels 0 … 1), plus `uint orbcraftStar(uint seed, uint index)`.
  */
-// 0.48: named functions called under a pure mark. The lib build folds an arrow called in place into its template
+// Pass the contract explicitly. The library minifier folds a zero-argument factory into its template
 // and drops the mark, so a bundle kept both shaders for any import of this module.
-function makeGlslLight(): string {return `uint orbcraftStar(uint seed,uint index){
+function makeGlslLight({light, space}: typeof lightContract): string {return `uint orbcraftStar(uint seed,uint index){
 uint h=seed^index;h=(h^(h>>16))*${u(space.hash[0])};h=(h^(h>>15))*${u(space.hash[1])};return h^(h>>16);}
 vec3 orbcraftLight(vec3 n,vec3 color,float depth){
 float sun=max(0.,dot(n,${v3('vec3', light.sun)}));
@@ -88,10 +88,10 @@ uint h=orbcraftStar(seed,uint(p.x)+uint(p.y)*uint(viewport.x));
 float star=h<${u(space.star.threshold)}?${f(space.star.base)}+float(h&${u(space.star.mask)}):0.;
 return (${v3('vec3', space.base)}+star+glow*${v3('vec3', space.glow)})/255.;}
 `}
-export const glslLight: string = /* @__PURE__ */ makeGlslLight()
+export const glslLight: string = /* @__PURE__ */ makeGlslLight(lightContract)
 
 /** The same three functions in WGSL: `orbcraftLight`, `orbcraftSpace`, `orbcraftStar`, with the same units. */
-function makeWgslLight(): string {return `fn orbcraftStar(seed:u32,index:u32)->u32{
+function makeWgslLight({light, space}: typeof lightContract): string {return `fn orbcraftStar(seed:u32,index:u32)->u32{
 var h=seed^index;h=(h^(h>>16u))*${u(space.hash[0])};h=(h^(h>>15u))*${u(space.hash[1])};return h^(h>>16u);}
 fn orbcraftLight(n:vec3f,color:vec3f,depth:f32)->vec3f{
 let sun=max(0.,dot(n,${v3('vec3f', light.sun)}));
@@ -105,4 +105,4 @@ let h=orbcraftStar(seed,u32(p.x)+u32(p.y)*u32(viewport.x));
 var star=0.;if(h<${u(space.star.threshold)}){star=${f(space.star.base)}+f32(h&${u(space.star.mask)});}
 return (${v3('vec3f', space.base)}+star+glow*${v3('vec3f', space.glow)})/255.;}
 `}
-export const wgslLight: string = /* @__PURE__ */ makeWgslLight()
+export const wgslLight: string = /* @__PURE__ */ makeWgslLight(lightContract)

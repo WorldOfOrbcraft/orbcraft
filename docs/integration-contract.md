@@ -25,42 +25,30 @@
 
 ## 按宿主选择依赖
 
-下表对应发布包的 peer 版本。按实际入口安装。适配器存在只说明库提供了调用方式，仍需在目标宿主检查资源、交互和卸载。
+宿主按入口选择依赖。开发与独立宿主测试使用 npm 的 `latest` 标签。可选 peer 用 `*`，允许宿主自行升级。每次升级后仍需在目标宿主检查资源、交互和卸载。
 
 | 入口或用途 | 宿主依赖 |
 | --- | --- |
-| react 及其子路径 | `react@>=19.2.0 <20` |
-| three、three/react 的三维部分 | `three@>=0.184.0 <0.188.0`、`@types/three@>=0.184.0 <0.188.0` |
-| data/geotiff | `geotiff@^3.0.5` |
-| data/pmtiles | `pmtiles@^4.5.0` |
-| integrations/maplibre | `maplibre-gl@^6.19.0` |
-| integrations/cesium | `cesium@^1.147.0` |
-| integrations/openglobus | `@openglobus/og@^0.28.7` |
-| integrations/tiles | `three@>=0.184.0 <0.188.0`、`3d-tiles-renderer@^0.5.4` |
-| integrations/three-globe | `three@>=0.184.0 <0.188.0`、`three-globe@^2.45.6` |
-| procedural、integrations/procedural | `three@>=0.184.0 <0.188.0`、`procedural-planets@0.5.1` |
+| react 及其子路径 | `react@latest` |
+| three、three/react 的三维部分 | `three@latest`、`@types/three@latest` |
+| data/geotiff | `geotiff@latest` |
+| data/pmtiles | `pmtiles@latest` |
+| integrations/maplibre | `maplibre-gl@latest` |
+| integrations/cesium | `cesium@latest` |
+| integrations/openglobus | `@openglobus/og@latest` |
+| integrations/tiles | `three@latest`、`3d-tiles-renderer@latest` |
+| integrations/three-globe | `three@latest`、`three-globe@latest` |
+| procedural、integrations/procedural | `three@latest`、`procedural-planets@latest` |
 
-Three.js 与类型包按同一小版本配套。直接使用三维入口时，已在 0.184 至 0.187 四个小版本上比对行星、大气、恒星和空间模型的几何，并用 TypeScript 6 和 7 检查类型。没有引用三维入口的宿主可以不安装它们。各适配器还要遵守上游自己的版本范围。开发检出和 iTowns 的组合继续使用 0.184.0。
+Three.js 和类型包一起更新。没有引用三维入口的宿主可以不安装它们。
 
 ### iTowns
 
-先在宿主 `package.json` 合并下面的固定版本，保留已有的其他 overrides。兼容补丁依赖特定的 geographic 版本。
-
-```json
-{
-  "overrides": {
-    "three": "0.184.0",
-    "@itowns/geographic": "2.46.0"
-  }
-}
-```
-
 ```sh
-bun add --exact three@0.184.0 itowns@2.46.0 3d-tiles-renderer@0.5.4
-bun run --bun orbcraft-compat itowns
+bun add three@latest itowns@latest 3d-tiles-renderer@latest
 ```
 
-全新安装后重新运行兼容命令。Orbcraft 使用宿主的 3D Tiles 版本，iTowns 仍可安装自己要求的 0.4.x。用独立宿主检查相机变化、图层加载与重复挂载。
+新安装无需覆盖间接依赖。旧宿主可手动运行 `orbcraft-compat itowns` 或 `orbcraft-compat procedural-planets`，命令仅处理与历史补丁版本完全匹配的包，跳过其他版本。跳过并不代表已验证兼容性。
 
 ## 运行边界
 

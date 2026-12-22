@@ -1,7 +1,7 @@
 import {coordinatesOf} from './geometry-fixture'
 import {expect, test} from 'bun:test'
 import {gzipSync} from 'node:zlib'
-import Pbf from 'pbf'
+import {PbfReader, PbfWriter} from 'pbf'
 import {VectorTile} from '@mapbox/vector-tile'
 import {decodeMvt, readMvt, mvtFeaturesInView, tilesInBounds, MvtFormatError} from '../../dist/data-mvt.js'
 import {lcg as random} from '../fixtures/random'
@@ -34,7 +34,7 @@ function geometryStream(type: number, parts: number[][] | number[][][]) {
   return out
 }
 
-function writeValue(value: TileValue, pbf: Pbf) {
+function writeValue(value: TileValue, pbf: PbfWriter) {
   if (typeof value === 'string') pbf.writeStringField(1, value)
   else if (typeof value === 'boolean') pbf.writeBooleanField(7, value)
   else if (value.float !== undefined) pbf.writeFloatField(2, value.float)
@@ -46,7 +46,7 @@ function writeValue(value: TileValue, pbf: Pbf) {
 
 /** layers: [{name, extent, version, features: [{id, type, parts, properties: {key: value}}]}] */
 export function encodeTile(layers: TileLayer[]) {
-  const pbf = new Pbf()
+  const pbf = new PbfWriter()
   for (const layer of layers) pbf.writeMessage(3, (layer, pbf) => {
     pbf.writeVarintField(15, layer.version ?? 2)
     pbf.writeStringField(1, layer.name)
@@ -117,7 +117,7 @@ test('decodeMvt reads 600 synthetic tiles exactly as @mapbox/vector-tile does, a
     const x = [0, n - 1][t % 2] ?? 0, y = t % 3 === 0 ? 0 : t % 3 === 1 ? n - 1 : Math.floor(rand() * n)
     const extent = [4096, 512, 8192][t % 3]
     const layers = randomLayers(rand, extent), bytes = encodeTile(layers)
-    const ours = decodeMvt(bytes, z, x, y), reference = new VectorTile(new Pbf(bytes))
+    const ours = decodeMvt(bytes, z, x, y), reference = new VectorTile(new PbfReader(bytes))
     // @mapbox/vector-tile leaves out layers without features; decodeMvt keeps them.
     expect(Object.keys(ours).sort()).toEqual(layers.map(l => l.name).sort())
     expect(Object.keys(reference.layers).sort()).toEqual(layers.filter(l => l.features.length).map(l => l.name).sort())
@@ -179,7 +179,7 @@ test('decodeMvt filters layers, skips unknown types, keeps 64-bit ids exact and 
   expect(() => decodeMvt(gzipSync(tile), 3, 1, 2)).toThrow(/gzip/)
   expect(() => decodeMvt(tile, 3, 8, 0)).toThrow(RangeError)
   // A tag whose value index lies past the value table of its layer.
-  const pbf = new Pbf()
+  const pbf = new PbfWriter()
   pbf.writeMessage(3, (_, pbf) => {
     pbf.writeStringField(1, 'x')
     pbf.writeMessage(2, (_, pbf) => {pbf.writePackedVarint(2, [0, 5]); pbf.writeVarintField(3, 1); pbf.writePackedVarint(4, [command(1, 1), 2, 2])}, null)

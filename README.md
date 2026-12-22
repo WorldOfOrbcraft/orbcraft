@@ -20,7 +20,7 @@ rtk proxy node artifacts/agent/scripts/agent.mjs batch docs/examples/agent-sessi
 
 ## 从源码开发
 
-1. 在仓库根目录运行 `bun install --frozen-lockfile`，再运行 `bun run build:lib`。开发服务器使用 `bun run dev`。
+1. 在仓库根目录运行 `bun update --latest --no-save`，再运行 `bun run build:lib`。开发服务器使用 `bun run dev`。
 2. 手写脚本、测试和工具使用 TypeScript。Node 命令和静态页面模块在 `runtime/` 下维护，`bun run build:runtime` 会按目录结构生成 `scripts/` 和 `public/packs/` 中的 JavaScript。修改这些入口后重新构建，生成文件无需提交。
 3. `bun run check` 严格检查库、示例、构建脚本、运行时入口、全部工具和测试。`tsconfig.tests.json` 包含单测、类型用例和测试夹具，`tsconfig.browser.json` 另行检查浏览器环境。运行 `bun run test:unit` 前先构建库，或用 `bun run test` 一次完成构建和测试。
 
@@ -131,10 +131,12 @@ console.log(project([0, 0]), project([180, 0]))
 
 **开发版 · 日食观测台**　启动开发服务器后打开 `/orbits.html`。点击「零时刻」，把观测纬度从赤道移到北纬 15°，观察全食转为偏食。点击「近黄昏」，切换球面追踪和分层散射，再从表层切到 200–300 米，比较同一时刻的流向和垂直速度。用 J 反向播放，K 和 L 改变速度。详见[轨道、海洋与天空](docs/guides/orbits.md)。
 
-使用 Bun 1.4.4。完整发布包测试还需要 Node 24、Chromium 和 npm registry 访问。
+运行 `bun run deps:latest` 可同时刷新 Bun、Rust 和 Go 的外部依赖并重建 Graph WASM。需要本机已安装 Bun、Rust stable 和 Go。Cargo 锁文件记录原生产物的构建输入，Go 模块文件记录解析结果。
+
+使用最新版 Bun。完整发布包测试还需要 Node 24、Chromium 和 npm registry 访问。
 
 ```sh
-bun install --frozen-lockfile
+bun update --latest --no-save
 bun run check
 bun run dev
 ```

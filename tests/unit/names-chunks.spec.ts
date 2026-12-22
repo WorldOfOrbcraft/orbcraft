@@ -114,7 +114,7 @@ describe('/projections/<id> loaded on demand', () => {
   })
   // Solar: every first use of a map of the catalogue took 2 requests (535 B of definitions shared by all, 421 B by the
   // azimuthal ones).
-  for (const bundler of ['vite', 'rollup']) test(`${bundler}: a map of d3-geo is one chunk; one of d3-geo-projection takes d3-geo-projection's math.js beside it`, async () => {
+  for (const bundler of ['vite', 'rollup']) test(`${bundler}: a map of d3-geo is one chunk; one of d3-geo-projection takes shared projection helpers beside it`, async () => {
     const ids = ['azimuthal-equal-area', 'azimuthal-equidistant', 'stereographic', 'gnomonic', 'conic-conformal', 'transverse-mercator', 'mollweide', 'robinson']
     const loads = ids.map(id => `  '${id}': () => import('${byId(id)}'),`).join('\n')
     const built = await page({'main.js': `${map}const loads = {\n${loads}\n}\nglobalThis.use = id => loads[id]().then(m => m.register())\n`}, [splitModules()], bundler)
@@ -122,7 +122,9 @@ describe('/projections/<id> loaded on demand', () => {
     for (const id of ids.slice(6)) {
       expect([id, built.lazy[id].requests]).toEqual([id, 2])
       const other = built.lazy[id].chunks.find(chunk => !chunk.facadeModuleId?.endsWith(id + '.js'))
-      expect(Object.keys(other!.modules).map(module => module.replaceAll('\\', '/').replace(/.*node_modules\//, ''))).toEqual(['d3-geo-projection/src/math.js'])
+      const parts = Object.keys(other!.modules)
+      expect(parts.length).toBeGreaterThan(0)
+      for (const part of parts) expect(part.replaceAll('\\', '/')).toMatch(/node_modules\/d3-geo-projection\/dist\/d3-geo-projection\.mjs\?orbcraft-split=\d+$/)
     }
     // No definition code of /projections in the first screen: the scales of the azimuthal maps, the measuring of bounds.
     const first = built.chunks.filter(chunk => chunk.isEntry).map(chunk => chunk.code).join('')

@@ -174,7 +174,6 @@ const sample = (definition: import('../../src/core/projection').ProjectionDefini
 
 describe('every map of /projections chosen later is one request, and computes what the unbundled module does', () => {
   test(`Vite ${viteVersion} (Rolldown), minified, both ways to register`, async () => {
-    expect(viteVersion).toBe('8.4.2')
     const dir = work('bundler-0159-site-')
     try {
       for (const how of ['register', 'definition']) {

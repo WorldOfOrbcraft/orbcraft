@@ -120,7 +120,7 @@ pub fn check(api: &Api, code: CUresult, what: &str) -> Result<(), String> {
 
 unsafe fn open() -> Result<Device, String> {
     let names: &[&str] = if cfg!(windows) { &["nvcuda.dll"] } else { &["libcuda.so.1", "libcuda.so"] };
-    let lib = names.iter().find_map(|n| Library::new(n).ok()).ok_or("NVIDIA driver library not found (no CUDA-capable driver)")?;
+    let lib = names.iter().find_map(|&n| Library::new(n).ok()).ok_or("NVIDIA driver library not found (no CUDA-capable driver)")?;
     let api = Api::load(lib)?;
     check(&api, (api.cuInit)(0), "cuInit")?;
     let mut driver = 0;

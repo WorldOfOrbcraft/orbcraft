@@ -20,10 +20,10 @@ test('misplacedModules leaves out the bundler\'s and plugins\' own modules', () 
   expect(BUNDLER_MODULES.test('/src/rolldown/runtime.js')).toBe(false)
 })
 
-// The Vite this repository builds with is 8.4 (devDependency vite 8.4.2), the release whose runtime module the guard
-// reported, so the installed Vite runs in every test:unit. ORBCRAFT_VITE_84 may name another Vite's
+// Always exercise the installed Vite. Version 8.4 introduced the runtime module the guard
+// reported. ORBCRAFT_VITE_84 may name another Vite's
 // dist/node/index.js to run the same builds under it as well; without it nothing is skipped.
-const vites: [string, () => Promise<typeof import('vite')>, RegExp][] = [['installed', () => import('vite'), /^8\.4\./]]
+const vites: [string, () => Promise<typeof import('vite')>, RegExp][] = [['installed', () => import('vite'), /^\d+\.\d+\.\d+/]]
 if (process.env.ORBCRAFT_VITE_84) vites.push(['ORBCRAFT_VITE_84', () => import(pathToFileURL(process.env.ORBCRAFT_VITE_84!).href), /^8\./])
 
 function site() {

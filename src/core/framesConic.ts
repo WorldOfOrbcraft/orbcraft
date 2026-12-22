@@ -138,7 +138,10 @@ function conicFamily(make: (y0: number, y1: number) => Cone | null, y0: number, 
     }
     return reading
   }
-  return {shape: 'conic', raw: make(y0, y1)!.raw, read}
+  // A minifier may inline make at each call site. Keep initialization independent
+  // of that callback so the bundler can move each frame into its own projection.
+  let raw: Raw | undefined
+  return {shape: 'conic', get raw() { return raw ??= make(y0, y1)!.raw }, read}
 }
 /** Internal, for the tests: the cone d3 makes of the parallels, in radians, of each kind, its formula as d3 writes it. */
 export const cones = {conformal, equalArea, equidistant}

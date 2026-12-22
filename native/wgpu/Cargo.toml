@@ -9,8 +9,8 @@ license = "MIT"
 [workspace]
 
 [dependencies]
-wgpu = "31"
-pollster = "1"
+wgpu = "*"
+pollster = "*"
 
 [profile.release]
 opt-level = 3

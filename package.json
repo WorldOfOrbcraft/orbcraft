@@ -7,7 +7,6 @@
     "url": "git+https://github.com/WorldOfOrbcraft/orbcraft.git"
   },
   "type": "module",
-  "packageManager": "bun@1.4.4",
   "license": "MIT",
   "sideEffects": [
     "*.css"
@@ -1052,6 +1051,7 @@
     }
   },
   "scripts": {
+    "deps:latest": "bun update --latest --no-save && cargo update --manifest-path native/cuda/Cargo.toml && cargo update --manifest-path native/wgpu/Cargo.toml && cargo update --manifest-path native/graph/Cargo.toml && bun run build:graph && go -C scripts/solar-inventory get golang.org/x/text@latest && go -C scripts/solar-inventory mod tidy",
     "perf": "bun run build:lib && bun tools/perf/library.ts",
     "perf:check": "bun tools/perf/library.ts --baseline artifacts/perf/baseline.jsonl",
     "perf:sites": "bun tools/perf/site.ts",
@@ -1081,26 +1081,26 @@
     "build:standalone": "bun run build && bun scripts/copy-packs.ts"
   },
   "dependencies": {
-    "@types/d3-geo": "^3.1.0",
-    "@types/geojson": "^7946.0.16",
-    "d3-geo": "3.1.2",
-    "d3-geo-projection": "4.0.0",
-    "diff": "^9.0.0",
-    "earcut": "^3.2.4"
+    "@types/d3-geo": "latest",
+    "@types/geojson": "latest",
+    "d3-geo": "latest",
+    "d3-geo-projection": "latest",
+    "diff": "latest",
+    "earcut": "latest"
   },
   "peerDependencies": {
-    "@openglobus/og": "^0.28.7",
-    "@types/three": ">=0.184.0 <0.188.0",
-    "3d-tiles-renderer": "^0.5.4",
-    "cesium": "^1.147.0",
-    "geotiff": "^3.0.5",
-    "itowns": "2.46.0",
-    "maplibre-gl": "^6.19.0",
-    "pmtiles": "^4.5.0",
-    "procedural-planets": "0.5.1",
-    "react": ">=19.2.0 <20",
-    "three": ">=0.184.0 <0.188.0",
-    "three-globe": "^2.45.6"
+    "@openglobus/og": "*",
+    "@types/three": "*",
+    "3d-tiles-renderer": "*",
+    "cesium": "*",
+    "geotiff": "*",
+    "itowns": "*",
+    "maplibre-gl": "*",
+    "pmtiles": "*",
+    "procedural-planets": "*",
+    "react": "*",
+    "three": "*",
+    "three-globe": "*"
   },
   "peerDependenciesMeta": {
     "@openglobus/og": {
@@ -1141,41 +1141,32 @@
     }
   },
   "devDependencies": {
-    "3d-tiles-renderer": "^0.5.4",
-    "@mapbox/martini": "^0.2.0",
-    "@mapbox/vector-tile": "2.0.5",
-    "@openglobus/og": "^0.28.7",
-    "@playwright/test": "^1.65.1",
-    "@types/bun": "1.4.4",
-    "@types/earcut": "^3.0.0",
-    "@types/node": "^24.19.2",
-    "@types/react": "^19.3.0",
-    "@types/react-dom": "^19.3.0",
-    "@types/three": "^0.184.0",
-    "@vitejs/plugin-react": "^6.1.2",
-    "cesium": "^1.147.0",
-    "geotiff": "^3.0.5",
-    "itowns": "2.46.0",
-    "maplibre-gl": "^6.19.0",
-    "pbf": "4.0.2",
-    "pmtiles": "^4.5.0",
-    "procedural-planets": "0.5.1",
-    "react": "19.3.1",
-    "react-dom": "19.3.1",
-    "rollup": "4.70.2",
-    "three": "^0.184.0",
-    "three-globe": "^2.45.6",
-    "topojson-client": "3.1.0",
-    "typescript": "~7.0.2",
-    "vite": "8.4.2"
-  },
-  "overrides": {
-    "three": "0.184.0"
-  },
-  "patchedDependencies": {
-    "itowns@2.46.0": "patches/itowns@2.46.0.patch",
-    "@itowns/geographic@2.46.0": "patches/@itowns-geographic@2.46.0.patch",
-    "procedural-planets@0.5.1": "patches/procedural-planets@0.5.1.patch"
+    "3d-tiles-renderer": "latest",
+    "@mapbox/martini": "latest",
+    "@mapbox/vector-tile": "latest",
+    "@openglobus/og": "latest",
+    "@playwright/test": "latest",
+    "@types/bun": "latest",
+    "@types/node": "latest",
+    "@types/react": "latest",
+    "@types/react-dom": "latest",
+    "@types/three": "latest",
+    "@vitejs/plugin-react": "latest",
+    "cesium": "latest",
+    "geotiff": "latest",
+    "itowns": "latest",
+    "maplibre-gl": "latest",
+    "pbf": "latest",
+    "pmtiles": "latest",
+    "procedural-planets": "latest",
+    "react": "latest",
+    "react-dom": "latest",
+    "rollup": "latest",
+    "three": "latest",
+    "three-globe": "latest",
+    "topojson-client": "latest",
+    "typescript": "latest",
+    "vite": "latest"
   },
   "bin": {
     "orbcraft-agent": "scripts/agent.mjs",
@@ -1185,5 +1176,10 @@
     "orbcraft-phone-perf": "scripts/phone-perf.mjs",
     "orbcraft-site": "scripts/site.mjs",
     "orbcraft-stage-atlas": "tools/packs/stage-atlas.mjs"
+  },
+  "orbcraftLegacyPatches": {
+    "itowns@2.46.0": "patches/itowns@2.46.0.patch",
+    "@itowns/geographic@2.46.0": "patches/@itowns-geographic@2.46.0.patch",
+    "procedural-planets@0.5.1": "patches/procedural-planets@0.5.1.patch"
   }
 }

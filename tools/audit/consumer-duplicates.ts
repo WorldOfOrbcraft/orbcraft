@@ -2,8 +2,8 @@ import {fnv1a} from '../../src/core/hash'
 import {createHash} from 'node:crypto'
 import {mkdirSync,readdirSync,readFileSync,statSync,writeFileSync} from 'node:fs'
 import {basename,dirname,join,relative,resolve} from 'node:path'
-import {SyntaxKind} from 'typescript/unstable/ast'
-import {createScanner} from 'typescript/unstable/ast/scanner'
+import {SyntaxKind} from 'typescript/ast'
+import {createScanner} from 'typescript/ast/scanner'
 
 export interface AuditSource {repo:string; file:string; text:string}
 export interface Occurrence {repo:string; file:string; startLine:number; endLine:number}

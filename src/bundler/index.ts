@@ -1,7 +1,7 @@
 // A build plugin for Vite, Rollup and Rolldown that splits a module of many independent declarations into one module
 // for each group of them. It runs at build time in Node; nothing here reaches a browser bundle.
 //
-// A bundler puts each module in one chunk, with every statement of it that any chunk uses. d3-geo and d3-array
+// A bundler puts each module in one chunk, with every statement of it that any chunk uses. d3-geo, d3-geo-projection and d3-array
 // publish one file each (dist/*.mjs), so a d3 function used only by a chunk loaded on demand (the conic projections of
 // /projections, the containment and area of /editor) is written into the chunk that every page loads, beside the d3
 // the first screen uses. Split into a module per declaration, as the sources of d3 are, the bundler places each part
@@ -30,8 +30,8 @@ export {BUNDLER_MODULES, firstScreenGuard, misplacedModules, type FirstScreenGua
 
 export interface SplitModulesOptions {
   /**
-   * The modules to split, by resolved id (an absolute path, `\` or `/`). The default is d3-geo's and d3-array's
-   * published files, `node_modules/d3-geo/dist/d3-geo.mjs` and `node_modules/d3-array/dist/d3-array.mjs`.
+   * The modules to split, by resolved id (an absolute path, `\` or `/`). The defaults are the three D3
+   * published files, `node_modules/d3-geo/dist/d3-geo.mjs`, `node_modules/d3-geo-projection/dist/d3-geo-projection.mjs` and `node_modules/d3-array/dist/d3-array.mjs`.
    */
   include?: RegExp | ((id: string) => boolean)
   /**
@@ -53,7 +53,7 @@ export interface SplitModulesPlugin {
   transform: Hook<(this: Context, code: string, id: string) => {code: string; map: null} | null>
 }
 
-export const DEFAULT_SPLIT_MODULES = /[\\/]node_modules[\\/](?:d3-geo[\\/]dist[\\/]d3-geo|d3-array[\\/]dist[\\/]d3-array)\.mjs$/
+export const DEFAULT_SPLIT_MODULES = /[\\/]node_modules[\\/](d3-geo(?:-projection)?|d3-array)[\\/]dist[\\/]\1\.mjs$/
 /**
  * The default `minPartSize`, in bytes of source: d3's constants, aliases (`var abs = Math.abs`) and one-line helpers
  * (`asin`). Measured on the sites' builds and the pages of docs/names-chunks.md, it leaves no chunk made of them alone
@@ -68,7 +68,7 @@ export {isSplitPart, splitSource}
 const splits = new Map<string, {code: string; minPartSize: number; split: ReturnType<typeof splitModule>}>()
 
 /**
- * Split single-file modules (by default d3-geo and d3-array) into a module for each group of declarations, so that a
+ * Split single-file modules (by default d3-geo, d3-geo-projection and d3-array) into a module for each group of declarations, so that a
  * chunk loaded on demand carries the parts of them only it uses. Builds only; the dev server is unchanged.
  *
  * ```ts

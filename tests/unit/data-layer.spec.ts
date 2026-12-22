@@ -8,7 +8,7 @@ import {hashShardPrefix, prefixShardKey, findRangeShard, nearestIndex} from '../
 import {LatestFrameScheduler, NewestResultGate} from '../../dist/render-worker.js'
 import {acceptsEncoding, readOnlyHandler, sendCached, parseOffsetPage, parseBbox, HttpError} from '../../dist/server.js'
 
-const hex = (bytes: import('node:crypto').BinaryLike) => createHash('sha256').update(bytes).digest('hex')
+const hex = (bytes: string | Uint8Array) => createHash('sha256').update(bytes).digest('hex')
 const respond = (body: BodyInit | null | undefined) => async () => new Response(body)
 
 test('sha256Hex matches node:crypto for bytes, views and strings', async () => {

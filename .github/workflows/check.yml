@@ -10,8 +10,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version-file: package.json
-      - run: bun install --frozen-lockfile
+          bun-version: latest
+      - run: bun update --latest --no-save
       - run: bun run check
       - run: bun run --bun playwright install --with-deps chromium --only-shell
       - run: bun run test

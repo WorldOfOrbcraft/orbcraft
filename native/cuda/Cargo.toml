@@ -9,12 +9,12 @@ description = "Optional CUDA + NVENC backend for Orbcraft production (N-API addo
 crate-type = ["cdylib"]
 
 [dependencies]
-libloading = "0.8"
-napi = { version = "3", default-features = false, features = ["napi6"] }
-napi-derive = "3"
+libloading = "*"
+napi = { version = "*", default-features = false, features = ["napi6"] }
+napi-derive = "*"
 
 [build-dependencies]
-napi-build = "2"
+napi-build = "*"
 
 [profile.release]
 lto = true

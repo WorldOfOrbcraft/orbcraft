@@ -39,7 +39,7 @@ function hunks(patch: string) {
 }
 
 let damaged = 0
-for (const [spec, patchFile] of Object.entries(manifest.patchedDependencies ?? {})) {
+for (const [spec, patchFile] of Object.entries(manifest.orbcraftLegacyPatches ?? {})) {
   const split = spec.lastIndexOf('@')
   const name = spec.slice(0, split)
   const version = spec.slice(split + 1)

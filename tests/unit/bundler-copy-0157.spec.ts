@@ -167,8 +167,9 @@ describe('a file name means one content, with copySharedChunks() and without (#6
       expect(entry(on)).not.toBe(entry(off))
       expect(Object.keys(off.out)).not.toContain(entry(on))
       if (bundler === 'vite') {
-        expect(off.out[entry(off)]).toMatch(/m\.f=\[[^\]]*math-/)
-        expect(on.out[entry(on)]).not.toMatch(/m\.f=\[[^\]]*math-/)
+        const shared = copied[0].fileName.split('/').pop()!
+        expect(off.out[entry(off)]).toContain(shared)
+        expect(on.out[entry(on)]).not.toContain(shared)
       }
       // Two builds with the plugin are the same, file for file.
       expect(again.out).toEqual(on.out)
