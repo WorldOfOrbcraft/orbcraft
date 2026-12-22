@@ -3,7 +3,12 @@ import {shotAt} from './timeline'
 import {glslLight} from './light'
 import {compactSurface, glslOct} from './gpuVertices'
 
-const vertex = (compact: boolean) => `#version 300 es
+// Low subpixel precision (e.g. SwiftShader's 4 bits) snaps triangle vertices
+// before interpolation. With w=1 the lighting varies linearly across a face.
+// Interpolate the original window coordinates to recover the displacement and
+// use the local colour gradient to correct it. Coverage and depth stay native.
+const vertex = (compact: boolean, refine: boolean) => `#version 300 es
+${refine ? 'uniform vec2 halfViewport; out vec2 screen;' : ''}
 layout(location=0) in vec3 position;
 layout(location=1) in ${compact ? 'vec2' : 'vec3'} normal;
 layout(location=2) in vec3 color;
@@ -14,13 +19,18 @@ ${glslLight}${compact ? glslOct : ''}
 void main() {
   vec3 xyz = (view * position) * scale.z;
   gl_Position = vec4(xyz.xy * scale.xy * vec2(1., scale.w), -0.99 * xyz.z, 1.);
+  ${refine ? 'screen = (gl_Position.xy + 1.) * halfViewport;' : ''}
   lit = orbcraftLight(view * ${compact ? 'orbcraftOctDecode(normal)' : 'normal'}, color, xyz.z);
 }`
-const fragment = `#version 300 es
+const fragment = (refine: boolean) => `#version 300 es
 precision highp float;
+${refine ? 'in vec2 screen;' : ''}
 in vec3 lit;
 out vec4 pixel;
-void main() {pixel = vec4(lit,1.);}`
+void main() {
+  ${refine ? `vec2 offset = gl_FragCoord.xy - screen;
+  pixel = vec4(lit + dFdx(lit)*offset.x + dFdy(lit)*offset.y,1.);` : 'pixel = vec4(lit,1.);'}
+}`
 const fullscreen = `#version 300 es
 void main() {
   vec2 corner = vec2(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ? 3. : -1.);
@@ -127,7 +137,9 @@ export function createGpuRenderer(canvas: HTMLCanvasElement | OffscreenCanvas, s
     return data.byteLength
   }
   try {
-    const planet = link(gl,vertex(compact),fragment)
+    const refine = gl.getParameter(gl.SUBPIXEL_BITS) < 8
+    const planet = link(gl,vertex(compact,refine),fragment(refine))
+    const halfViewport = refine ? gl.getUniformLocation(planet,'halfViewport') : null
     programs.push(planet)
     const sky = link(gl,fullscreen,space)
     programs.push(sky)
@@ -184,6 +196,7 @@ export function createGpuRenderer(canvas: HTMLCanvasElement | OffscreenCanvas, s
       gl.frontFace(flip > 0 ? gl.CCW : gl.CW)
       gl.bindVertexArray(vao)
       gl.useProgram(planet)
+      if (halfViewport) gl.uniform2f(halfViewport,w/2,h/2)
       matrix.set([a,-b*d,b*c,0,c,d,-b,-a*d,a*c])
       gl.uniformMatrix3fv(view,false,matrix)
       gl.uniform4f(scale,2*radius/w,2*radius/h,compact ? 1 : 1/scene.extentM,flip)

@@ -16,7 +16,7 @@ async function blank(page: import('@playwright/test').Page) {
 // One contract, three backends: the Rust raster, WebGL2 and WebGPU share vertex and face order, extent and the light
 // table of src/production/light.ts. Without multisampling every planet pixel and every backdrop pixel (stars from the
 // integer hash of light.ts) agrees within 2/255, but for a few pixels along shared triangle edges.
-test('CPU, WebGL2 and WebGPU production frames agree pixel for pixel',async ({page}) => {
+async function compareFrames(page: import('@playwright/test').Page, requireWebGL = false) {
   test.setTimeout(90000)
   const server = await blank(page)
   try {
@@ -80,6 +80,7 @@ test('CPU, WebGL2 and WebGPU production frames agree pixel for pixel',async ({pa
       return out
     })
     console.log('Production backends',JSON.stringify(result))
+    if (requireWebGL) expect(result, 'SwiftShader must provide WebGL2').not.toBeNull()
     if (!result) return
     for (const [key,value] of Object.entries(result)) {
       if (key === 'mesh') continue
@@ -98,6 +99,18 @@ test('CPU, WebGL2 and WebGPU production frames agree pixel for pixel',async ({pa
       expect(m.extent).toBeLessThan(1e-6)
     }
   } finally {await server.close()}
+}
+
+test('CPU, WebGL2 and WebGPU production frames agree pixel for pixel',async ({page}) => {
+  await compareFrames(page)
+})
+
+// Exercise the low-subpixel path even on Windows hosts that default to D3D11.
+if (process.platform === 'win32') test('SwiftShader matches the same CPU frame budget',async ({playwright}) => {
+  const browser = await playwright.chromium.launch({args:['--enable-gpu','--use-angle=swiftshader']})
+  try {
+    await compareFrames(await browser.newPage(),true)
+  } finally {await browser.close()}
 })
 
 test('WebCodecs encodes every frame of a turntable into a playable file',async ({page}) => {
